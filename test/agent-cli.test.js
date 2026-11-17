@@ -107,7 +107,7 @@ describe("agent CLI: tool loop over the shared stdin grammar", () => {
 
   test("buffered-to-EOF input LOOPS tools until done (unlike the io CLI's one request)", async () => {
     writeFileSync(`${ROOT}-target.txt`, "target file body");
-    const { requests, url } = toolLoopServer("read", { path: `./ai-tmp/agent-cli-${process.pid}-target.txt` });
+    const { requests, url } = toolLoopServer("file-read", { path: `./ai-tmp/agent-cli-${process.pid}-target.txt` });
     const { events, stderr, exit } = await runCli({
       input: JSON.stringify([{ type: 2, content: [{ type: "text", text: "read the target" }] }]),
       args: ["--model", "ollama/m", "--url", url],
@@ -118,13 +118,13 @@ describe("agent CLI: tool loop over the shared stdin grammar", () => {
     // request 2 carries the tool result back to the provider
     expect(requests[1].messages.at(-2)).toMatchObject({
       role: "assistant",
-      tool_calls: [{ function: { name: "read", arguments: expect.any(Object) } }],
+      tool_calls: [{ function: { name: "file-read", arguments: expect.any(Object) } }],
     });
     expect(requests[1].messages.at(-1)).toEqual({
-      role: "tool", name: "read", content: "[text/plain]\ntarget file body",
+      role: "tool", name: "file-read", content: expect.stringContaining("target file body"),
     });
     // both requests carried the tool catalog (built-in + read)
-    expect(requests[0].tools.map((t) => t.function.name)).toContain("read");
+    expect(requests[0].tools.map((t) => t.function.name)).toContain("file-read");
     expect(requests[0].tools.map((t) => t.function.name)).toContain("tool-refresh");
 
     // stdout: every request's events stream in order; final done wins
@@ -135,19 +135,19 @@ describe("agent CLI: tool loop over the shared stdin grammar", () => {
     expect(events.at(-1).usage).toEqual({ inputTokens: 9, outputTokens: 4, totalTokens: 13, source: "provider" });
 
     // stderr: diagnostics only — tool execution + usage, no JSON
-    expect(stderr).toContain("tool read: ok");
+    expect(stderr).toContain("tool file-read: ok");
     expect(stderr).toContain("usage: in=9 out=4 (provider)");
     expect(stderr.trim().split("\n").every((l) => !l.startsWith("{"))).toBe(true);
     rmSync(`${ROOT}-target.txt`, { force: true });
   });
 
   test("--tools restricts the advertised catalog", async () => {
-    const { requests, url } = toolLoopServer("read", { path: "./AI-TODO.md" });
+    const { requests, url } = toolLoopServer("file-read", { path: "./AI-TODO.md" });
     await runCli({
       input: "hi",
-      args: ["--model", "ollama/m", "--url", url, "--tools", "read"],
+      args: ["--model", "ollama/m", "--url", url, "--tools", "file-read"],
     });
-    expect(requests[0].tools.map((t) => t.function.name)).toEqual(["read"]);
+    expect(requests[0].tools.map((t) => t.function.name)).toEqual(["file-read"]);
   });
 
   test("--session writes the JSONL mirror; --resume continues it", async () => {
@@ -156,7 +156,7 @@ describe("agent CLI: tool loop over the shared stdin grammar", () => {
     const stale = Context.fileOf({ dir: dir, id: sessionId });
     if (stale) rmSync(stale, { force: true });
 
-    const first = toolLoopServer("read", { path: "./AI-TODO.md" }, "answer one");
+    const first = toolLoopServer("file-read", { path: "./AI-TODO.md" }, "answer one");
     const run1 = await runCli({
       input: "question one",
       args: ["--model", "ollama/m", "--url", first.url, "--session", sessionId],
@@ -179,7 +179,7 @@ describe("agent CLI: tool loop over the shared stdin grammar", () => {
     expect(records.map((m) => m.type))
       .toEqual([2, 3, 4, 3]); // seed + loop messages mirrored
 
-    const second = toolLoopServer("read", { path: "./AI-TODO.md" }, "answer two");
+    const second = toolLoopServer("file-read", { path: "./AI-TODO.md" }, "answer two");
     const run2 = await runCli({
       input: "question two",
       args: ["--model", "ollama/m", "--url", second.url, "--resume", sessionId],

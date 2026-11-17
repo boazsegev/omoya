@@ -42,14 +42,14 @@
 
 import { readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
-import { toolRevision } from "../lib/tool-runtime.js"; // the tool-runtime leaf: one instance across cache-busted imports — no whole-library load for a timestamp
+import { toolRevision } from "../../../lib/tool-runtime.js"; // the tool-runtime leaf: one instance across cache-busted imports — no whole-library load for a timestamp
 
 const timestamp = toolRevision(); // shared tool-registry revision
-const { resolveCwdPath, relativeCwdPath } = await import(`./guard/resolve.js?now=${timestamp}`);
-const { rejectSymlinkPath } = await import(`./guard/symlinks.js?now=${timestamp}`);
-const { enforceContentPolicy } = await import(`./guard/paths.js?now=${timestamp}`);
-const { unifiedPatch, recordEdit, peekEdit, removeEdit } = await import(`./edit/diff.js?now=${timestamp}`);
-const { queueEdit } = await import(`./edit/queue.js?now=${timestamp}`);
+const { resolveCwdPath, relativeCwdPath } = await import(`../../../tools/guard/resolve.js?now=${timestamp}`);
+const { rejectSymlinkPath } = await import(`../../../tools/guard/symlinks.js?now=${timestamp}`);
+const { enforceContentPolicy } = await import(`../../../tools/guard/paths.js?now=${timestamp}`);
+const { unifiedPatch, recordEdit, peekEdit, removeEdit } = await import(`../../../tools/edit/diff.js?now=${timestamp}`);
+const { queueEdit } = await import(`../../../tools/edit/queue.js?now=${timestamp}`);
 
 function contentHash(text) {
   return createHash("sha256").update(text).digest("hex");

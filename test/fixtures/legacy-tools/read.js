@@ -20,10 +20,10 @@
  * wrapper.
  */
 
-import { toolRevision } from "../lib/tool-runtime.js"; // the tool-runtime leaf: one instance across cache-busted imports — no whole-library load for a timestamp
+import { toolRevision } from "../../../lib/tool-runtime.js"; // the tool-runtime leaf: one instance across cache-busted imports — no whole-library load for a timestamp
 
 const timestamp = toolRevision(); // shared tool-registry revision
-const { read, readDescription, readSettingsSchema } = await import(`./read/read.js?now=${timestamp}`);
+const { read, readDescription, readSettingsSchema } = await import(`../../../tools/read/read.js?now=${timestamp}`);
 
 export { read };
 

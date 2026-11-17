@@ -37,10 +37,10 @@ describe("Env: contextWindow", () => {
 describe("Env: sticky tool status data (TUI collects); the agent owns the messages", () => {
   test("updateToolStatus merges; toolStatus collects live entries", async () => {
     const env = await tempEnv({});
-    env.toolAdd("file-read", () => {}, { description: "f", inputSchema: {} });
+    env.toolAdd("fixture-status-tool", () => {}, { description: "f", inputSchema: {} });
     expect(toolStatus(env)).toEqual([]);
-    toolStatusSet(env, "file-read", { root: "./" });
-    expect(toolStatus(env)).toEqual([{ name: "file-read", status: { root: "./" } }]);
+    toolStatusSet(env, "fixture-status-tool", { root: "./" });
+    expect(toolStatus(env)).toEqual([{ name: "fixture-status-tool", status: { root: "./" } }]);
     expect(() => toolStatusSet(env, "nope", {})).toThrow(/unknown tool/);
   });
 

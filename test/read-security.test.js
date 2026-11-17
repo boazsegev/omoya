@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync, rmSync, symlinkSync, readFileSync, readdirSyn
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { read } from "../tools/read/read.js";
-import { write } from "../tools/write.js";
+import { write } from "./fixtures/legacy-tools/write.js";
 import { matchesGlob } from "../tools/read/glob.js";
 import { parseIgnore, isIgnored } from "../tools/read/ignore.js";
 const ROOT = `./ai-tmp/read-security-${process.pid}`;

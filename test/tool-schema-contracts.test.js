@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { toolDescription as skillDescription } from "../tools/skill.js";
 import { readQuerySchema } from "../tools/read/query.js";
 import { readDescription } from "../tools/read/read.js";
-import { toolDescription as writeDescription } from "../tools/write.js";
+import { toolDescription as writeDescription } from "./fixtures/legacy-tools/write.js";
 import { toolDescription as resourceDescription } from "../tools/resource.js";
 import { toolDescription as webDescription } from "../tools/web.js";
 import { toolDescription as workerDescription } from "../tools/worker-create.js";

@@ -5,8 +5,8 @@ import Env from "../lib/env.js";
 import Agent from "../lib/agent.js";
 import { resolveAgentPath } from "../lib/agent/path-info.js";
 import { findWriteTraversal } from "../tools/guard/paths.js";
-import { write } from "../tools/write.js";
-import { edit, editUndo } from "../tools/edit.js";
+import { write } from "./fixtures/legacy-tools/write.js";
+import { edit, editUndo } from "./fixtures/legacy-tools/edit.js";
 import { read } from "../tools/read/read.js";
 import { bash } from "../tools/bash.js";
 import { scriptedIO, TOOLCALL, TEXT } from "./fakes.js";
@@ -88,7 +88,7 @@ describe("material path policy and tool-owned labels", () => {
     }, init: { providers: false, models: false } });
     const calls = [file, resolve(ROOT, "outside.txt")];
     const io = scriptedIO([
-      [...calls.flatMap((path, index) => TOOLCALL(index, `path-${index}`, "read", { path, annotate: false })), { type: "done" }],
+      [...calls.flatMap((path, index) => TOOLCALL(index, `path-${index}`, "file-read", { path })), { type: "done" }],
       [...TEXT(0, "done"), { type: "done" }],
     ]);
     const agent = await Agent.create({ env, model: "fixture/m", contextId: "path-policy", createIO: () => io });

@@ -45,9 +45,9 @@ test("Agent.open acquires a ready environment for provider and tool registries",
   const agent = await Agent.create();
   try {
     const tools = await agent.tools;
-    expect(tools.has("read")).toBe(true);
+    expect(tools.has("file-read")).toBe(true);
     await agent.env.modelsReady;
     expect(agent.env.loginPresets().length).toBeGreaterThan(0);
-    expect(await agent.env.toolCall("read", { path: "package.json" })).toBeDefined();
+    expect(await agent.env.toolCall("file-read", { path: "package.json" })).toBeDefined();
   } finally { await agent.close(); await agent.env.close(); }
 });

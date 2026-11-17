@@ -1,4 +1,4 @@
-# API (2026-11-17)
+# API (2026-11-22)
 
 ## Tool contract — PUBLISHES / REQUIRES / RETURNS (add a tool by reading this)
 
@@ -10,7 +10,7 @@ lib/env/tools.js — tool-folder scanning (private to Env).
 
 The scan is NOT recursive: only a root's TOP-LEVEL .js files are
 tool modules. Sub-folders are private to the tools — a well-designed
-tool is a thin wrapper (tools/read.js) whose helpers/libraries live
+tool is a thin wrapper (tools/file.js) whose helpers/libraries live
 beside it (tools/read/engine.js, tools/read/query.js, ...) and are
 never imported or published by the scan.
 
@@ -43,7 +43,7 @@ A module may also export `settingsSchema()` (zero-arg, sync, same
 scan cadence as toolDescription): `{ [settingKey]: {default,
 description} }`, merged into the DEFAULTS SCHEMA (see
 lib/env/settings-schema.js, env.settingsSchema()) — a tool's own
-self-documentation for the setting(s) it reads (tools/read.js
+self-documentation for the setting(s) it reads (tools/file.js
 contributes `read` this way). Purely discovery metadata: an unknown
 settings key is never rejected either way.
 
@@ -98,45 +98,27 @@ the same `storage` name share one storage box and one published message.
 Forked sandbox workers receive the reduced data context plus explicit
 JSONL request/reply bridges; host callbacks never cross that boundary.
 
-### PUBLISHES — a worked example: the minimal wrapper shape (read-only, no ctx)
+### PUBLISHES — file tools: descriptions, handlers and shared budget settings
 
-Source: `tools/read.js`
+Source: `tools/file.js`
 
 ```js
-/**
- * tools/read.js — the `read` tool: a cwd-rooted file access tool,
- * read-only unless `target` saves the result. Thin WRAPPER publishing the callable
- * implemented under tools/read/. The tool scan is NOT recursive:
- * sub-folders are never scanned. read/ owns query normalization,
- * guarded execution and serialization; `target` saves through write/save.js.
- * Shared contracts stay explicit. No helper is independently published as a tool.
- *
- * One exception BY DESIGN: tools/guard/ is the shared guard layer
- * EVERY tool imports (read, write, edit, bash) — the deterministic
- * path resolver (guard/resolve.js) and the fast-path content
- * trip-wire (guard/paths.js); path traversal policy is global,
- * never per-tool (see those files).
- *
- * Helper imports are stamped with the shared refresh revision
- * (toolRevision() — lib/tool-runtime.js, the tiny dependency-free
- * runtime the tool scan publishes it through): every refreshTools()
- * bumps it, the wrapper re-runs, and the helpers re-import fresh —
- * editing any read/* module applies on refresh without touching this
- * wrapper.
- */
-
-import { toolRevision } from "../lib/tool-runtime.js"; // the tool-runtime leaf: one instance across cache-busted imports — no whole-library load for a timestamp
-
-const timestamp = toolRevision(); // shared tool-registry revision
-const { read, readDescription, readSettingsSchema } = await import(`./read/read.js?now=${timestamp}`);
-
-export { read };
+/** Published file tools backed by shared inspection and mutation engines. */
+import { toolRevision } from "../lib/tool-runtime.js";
+const revision = toolRevision();
+const { readSettingsSchema } = await import(`./read/read.js?revision=${revision}`);
+const { fileDescriptions } = await import(`./file/schema.js?revision=${revision}`);
+const { executeFile } = await import(`./file/execute.js?revision=${revision}`);
 
 export function toolDescription() {
-  return { read: readDescription() };
+  return Object.fromEntries(Object.entries(fileDescriptions()).map(([name, description]) => [name, {
+    ...description,
+    ...(["file-edit", "file-splice", "file-edit-undo"].includes(name) ? { storage: "edit" } : {}),
+    fn: (args, context) => executeFile(name, args, context),
+  }]));
 }
 
-/** This tool's own contribution to env.settingsSchema(). */
+/** Shared inspection budgets retain their existing settings namespace. */
 export function settingsSchema() {
   return readSettingsSchema();
 }
@@ -144,32 +126,138 @@ export function settingsSchema() {
 
 ### PUBLISHES — a worked example: sandboxed (`sandbox: true`, forked, write-jailed)
 
-Source: `tools/write.js`
+Source: `tools/bash.js`
 
 ```js
-/** Mutating text writer. Saving read results lives in read.target; both share tools/write/save.js. */
-import { toolRevision } from "../lib/tool-runtime.js";
-const { saveTarget, savePayload } = await import(`./write/save.js?revision=${toolRevision()}`);
+/**
+ * tools/bash.js — run a bash command from the working folder.
+ *
+ * The scanner refuses visible paths outside Agent and project trees, `cd`,
+ * and `ln`; the Agent's OS sandbox denies writes outside its own folder. This cannot prevent a
+ * command from reading through a symlink created or supplied inside the tree:
+ * see SECURITY.md. The `read` tool does reject symlinks directly.
+ */
 
-/** Atomically create or overwrite a text file; the destination changes only after guarded checks pass. */
-export async function write(args = {}, context) {
-  if (context?.safe === true) throw new Error("write is unavailable in safe mode");
-  if (!args || typeof args !== "object" || Array.isArray(args)) throw new TypeError("write arguments must be an object");
-  for (const key of Object.keys(args)) if (!["path", "content", "ask"].includes(key)) throw new Error(`Unknown write field: ${key}`);
-  if (typeof args.content !== "string") throw new TypeError("write.content must be a string");
-  if (![undefined, null, "", 0, -1].includes(args.ask) && typeof args.ask !== "boolean") throw new TypeError("write.ask must be a boolean");
-  const target = await saveTarget(args.path, context);
-  return savePayload(target, { payload: Buffer.from(args.content) }, context, { ask: args.ask === true });
+import Sandbox from "../lib/sandbox.js";
+import { bashResult } from "../lib/sandbox/bash-result.js";
+// The tiny MCP-runtime module carries the shared tool revision: Bun
+// resolves it to ONE instance across cache-busted imports, so this
+// tool stamps its helper imports WITHOUT loading the whole library —
+// a forked sandbox worker stays process + jail + settings + this file.
+import { toolRevision } from "../lib/tool-runtime.js";
+import { childEnv } from "../lib/util.js";
+
+
+const timestamp = toolRevision();
+const { findCommandTraversal } = await import(`./guard/paths.js?now=${timestamp}`);
+
+const CD_WORDS = new Set(["cd"]);
+const LINK_WORDS = new Set(["ln"]);
+const PREFIX_WORDS = new Set(["command", "builtin", "exec", "env", "time", "nice", "sudo", "xargs"]);
+
+function refusal(message) {
+  return new Error(message);
+}
+
+function commandWord(segment) {
+  const words = segment.trim().split(/\s+/).filter(Boolean);
+  let index = 0;
+  while (index < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[index])) index++;
+  if (index >= words.length) return null;
+  let word = words[index];
+  while (PREFIX_WORDS.has(word) && index + 1 < words.length) {
+    word = words[++index];
+    if (word.startsWith("-")) return null;
+  }
+  return word;
+}
+
+export function hasCdCommand(command) {
+  return String(command).split(/[;&|()\n`]+/).some((segment) => CD_WORDS.has(commandWord(segment)));
+}
+
+/** True when a command segment invokes ln, which can author links. */
+export function hasLinkCommand(command) {
+  return String(command).split(/[;&|()\n`]+/).some((segment) => LINK_WORDS.has(commandWord(segment)));
+}
+
+export async function bash({ command, env, background = false } = {}, context) {
+  if (typeof background !== "boolean") throw new TypeError("background must be a boolean");
+  if (typeof command !== "string" || command.trim() === "") {
+    throw new TypeError("Provide a non-empty Bash command, then try again.");
+  }
+  if (hasCdCommand(command)) {
+    throw refusal("Remove cd and use paths relative to the working folder instead.");
+  }
+  if (hasLinkCommand(command)) {
+    throw refusal("Remove ln and use a regular file or folder instead.");
+  }
+  const cwd = context?.agent?.folder ?? context?.env?.folder ?? context?.agent?.env?.folder ?? process.cwd();
+  const boundary = context?.env?.folder ?? context?.agent?.env?.folder ?? cwd;
+  const violations = await findCommandTraversal(command, { cwd, boundary });
+  if (violations.length > 0) {
+    throw refusal("Keep every visible path inside the agent or project folder, then try again.");
+  }
+  if (background) {
+    if (context?.safe) throw refusal("Background bash is not available in safe mode.");
+    if (!context?.background?.start || !context?.osSandbox) throw refusal("Background bash requires an Agent with OS sandbox enforcement.");
+    return context.background.start({ command, cwd, env });
+  }
+  const onData = typeof context?.onData === "function" ? context.onData : null;
+  return new Promise((resolve, reject) => {
+    let child;
+    try {
+      child = (context?.sandbox ?? Sandbox).spawn("bash", ["-c", command], {
+        cwd, env: childEnv(context?.env?.settings, env),
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    } catch (error) { reject(error); return; }
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      fn(value);
+    };
+    // LIVE STREAMING: complete output lines ride to the binding
+    // DURING execution (context.onData — the TUI shows the command
+    // isn't stuck), while the full output still collects for the
+    // final result. One-line records only: a chunk's trailing partial
+    // line waits for its terminator.
+    const stream = { out: "", err: "" };
+    const emitLines = (which, chunk) => {
+      if (onData === null) return;
+      stream[which] += String(chunk);
+      let nl;
+      while ((nl = stream[which].indexOf("\n")) >= 0) {
+        const line = stream[which].slice(0, nl);
+        stream[which] = stream[which].slice(nl + 1);
+        if (line !== "") onData(line);
+      }
+    };
+    child.stdout.on("data", (chunk) => { stdout += chunk; emitLines("out", chunk); });
+    child.stderr.on("data", (chunk) => { stderr += chunk; emitLines("err", chunk); });
+    child.on("error", (error) => finish(reject, error));
+    child.on("close", (code) => {
+      finish(resolve, bashResult(stdout, stderr, code));
+    });
+  });
 }
 
 export function toolDescription() {
-  return { write: { trusted: true,
-    description: "Create or overwrite a text file in the Agent folder. Use edit for targeted changes; use read with target to copy files or save read results.",
-    inputSchema: { type: "object", additionalProperties: false, required: ["path", "content"], properties: {
-      path: { type: "string", description: "Destination path inside the Agent folder, relative to it or an absolute contained path." },
-      content: { type: "string", description: "Full file text; an empty string creates or clears the file." },
-      ask: { type: "boolean", description: "Ask permission if the text references an existing outside path or an existing absolute project path; without permission, the write is refused." },
-    } },
+  return { bash: {
+    // The worker relays complete output records through its one-way stderr
+    // protocol, so bash remains forked and OS-sandboxed while streaming.
+    sandbox: true,
+    inProcess: ({ background }) => background === true,
+    description: "Run a Bash command in the working folder; return output and any exit code. Prefer file-list to inspect folders.",
+    inputSchema: { type: "object", properties: {
+      command: { type: "string", description: "The Bash command to run within a weak sandbox (no cd or ln).  \`\\\` is often rejected unless it matches known allowed path within this folder tree (save temporary scripts files before running them)." },
+      timeout: { type: "integer", description: "Requested milliseconds timeout (default: 120000; capped at 1200000)" },
+      env: { type: "object", description: "Extra environment variables for the command." },
+      background: { type: "boolean", description: "Use for processes intended to keep running (servers, daemons, etc'); not a timeout extension. Returns process id. Inspect with process-list/process-output or stop with process-stop." },
+    }, required: ["command"] },
   } };
 }
 ```
@@ -317,7 +405,7 @@ payload appends as System messages.
 
 ### `bash`
 
-Run a Bash command in the working folder; return output and any exit code. Prefer read to inspect folders.
+Run a Bash command in the working folder; return output and any exit code. Prefer file-list to inspect folders.
 
 Source: `tools/bash.js`; flags: sandbox
 
@@ -348,80 +436,359 @@ Source: `tools/bash.js`; flags: sandbox
 }
 ```
 
-### `edit`
+### `file-edit`
 
-Replace exact text in one file. Read the file first, then send oldText/newText pairs from its current content. Merge nearby or overlapping changes into one edit. Set matchAll on an item to replace every occurrence of that item's oldText. Use edit-undo with the returned edit id to reverse it.
+Replace text in one UTF-8/UTF-16 file, preserving untouched data, encoding and BOM. Match exact text first (LF/CRLF equivalent), then tolerate trailing whitespace, smart quotes, Unicode dashes and special spaces; fuzzy use is reported. Matches must be unique unless matchAll; edits must not overlap. New text uses local newline style.
 
-Source: `tools/edit.js`; flags: trusted
+Source: `tools/file.js`; flags: trusted
 
 ```json
 {
   "type": "object",
-  "properties": {
-    "path": {
-      "type": "string",
-      "description": "File inside the Agent folder; use a relative or contained absolute path."
-    },
-    "edits": {
-      "type": "array",
-      "description": "The replacements to make. Match each oldText against the file as it is now, not against earlier edits in the same call. Never send overlapping or nested edits; merge them into one edit.",
-      "items": {
-        "type": "object",
-        "properties": {
-          "oldText": {
-            "type": "string",
-            "description": "The exact text to replace. Make it unique unless matchAll is true; never overlap another edit’s oldText."
-          },
-          "newText": {
-            "type": "string",
-            "description": "The replacement text."
-          },
-          "matchAll": {
-            "type": "boolean",
-            "description": "Replace every occurrence of this oldText. Omit to require a unique match."
-          }
-        },
-        "required": [
-          "oldText",
-          "newText"
-        ]
-      }
-    },
-    "ask": {
-      "type": "boolean",
-      "description": "Ask the user for permission, showing the offending lines, when a newText names an existing outside path or an existing absolute project path. Omit it to refuse such edits outright."
-    }
-  },
+  "additionalProperties": false,
   "required": [
     "path",
     "edits"
-  ]
+  ],
+  "properties": {
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "description": "File path."
+    },
+    "edits": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Replacements, all matched against the original file.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "oldText",
+          "newText"
+        ],
+        "properties": {
+          "oldText": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Current text; exact matching preferred, conservative whitespace/typography fallback."
+          },
+          "newText": {
+            "type": "string",
+            "description": "Replacement text."
+          },
+          "matchAll": {
+            "type": "boolean",
+            "default": false,
+            "description": "Replace every occurrence."
+          }
+        }
+      }
+    }
+  }
 }
 ```
 
-### `edit-undo`
+### `file-edit-undo`
 
-Reverse a recent edit using its returned edit id and the same file path. The file must still hold the replacement text at the edited positions; otherwise read the file and make a new targeted edit. Undo itself returns an edit id for redo.
+Reverse a file-edit or file-splice in a UTF-8/UTF-16 file by its edit id; returns a redo id. Encoding and BOM must remain unchanged. Changed text must remain at its recorded positions; whole-file writes cannot be undone.
 
-Source: `tools/edit.js`; flags: trusted
+Source: `tools/file.js`; flags: trusted
 
 ```json
 {
   "type": "object",
-  "properties": {
-    "path": {
-      "type": "string",
-      "description": "The file path used for the original edit, inside the Agent folder."
-    },
-    "editId": {
-      "type": "string",
-      "description": "The edit id returned by a recent successful edit or edit-undo."
-    }
-  },
+  "additionalProperties": false,
   "required": [
     "path",
     "editId"
-  ]
+  ],
+  "properties": {
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "description": "File the edit changed."
+    },
+    "editId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Edit id from file-edit, file-splice or a previous undo."
+    }
+  }
+}
+```
+
+### `file-list`
+
+List a folder's entries (files with sizes, folders ending in /), or with glob, matching files in the whole tree. Never searches contents.
+
+Source: `tools/file.js`; flags: safe
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "path": {
+      "type": "string",
+      "default": ".",
+      "description": "File or folder path; \".\" is the Agent folder."
+    },
+    "glob": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "description": "Only files matching, anywhere below path, e.g. \"*.md\", \"src/**/*.{js,ts}\", \"**\"."
+    },
+    "exclude": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "description": "Skip matching files or subtrees, overriding glob; same pattern syntax, e.g. \"generated/**\"."
+    },
+    "ignore": {
+      "type": "boolean",
+      "default": false,
+      "description": "Skip .gitignore/.ignore matches and system files."
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 100,
+      "description": "Maximum rows."
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0,
+      "description": "Skip this many rows."
+    }
+  }
+}
+```
+
+### `file-read`
+
+Read one file: decoded UTF-8/UTF-16 text, a hex dump of binary bytes, or a recognized binary image. Content determines text versus binary, not the extension. Use file-search to find lines, file-list for folders.
+
+Source: `tools/file.js`; flags: safe
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "path"
+  ],
+  "properties": {
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "description": "File path."
+    },
+    "offset": {
+      "type": "integer",
+      "description": "First position, from 1, in the unit selected by lines; negative counts from the end. Default: 1."
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Number of units selected by lines. Default: to the end."
+    },
+    "lines": {
+      "type": "boolean",
+      "description": "true: lines; false: Unicode characters in text or bytes in binary files. Default: true for text, false for binary."
+    },
+    "info": {
+      "type": "boolean",
+      "default": false,
+      "description": "Return metadata and totals instead of content."
+    }
+  }
+}
+```
+
+### `file-search`
+
+Find matching lines in one file or a folder tree, or nonmatching lines with invert. Returns path:line: text; unmarked text is exact, excerpts are marked. Context lines count toward pagination; use file-list for names only.
+
+Source: `tools/file.js`; flags: safe
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "pattern"
+  ],
+  "properties": {
+    "pattern": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "description": "JavaScript regex, without / delimiters; plain text with literal: true."
+    },
+    "literal": {
+      "type": "boolean",
+      "default": false,
+      "description": "Match pattern as plain text."
+    },
+    "ignoreCase": {
+      "type": "boolean",
+      "default": false,
+      "description": "Case-insensitive."
+    },
+    "invert": {
+      "type": "boolean",
+      "default": false,
+      "description": "Select nonmatching lines before adding context."
+    },
+    "context": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000,
+      "default": 0,
+      "description": "Lines shown before and after each selected line."
+    },
+    "files": {
+      "type": "boolean",
+      "default": false,
+      "description": "Return files with selected-line counts, excluding context; invert counts nonmatching lines, never occurrences."
+    },
+    "path": {
+      "type": "string",
+      "default": ".",
+      "description": "File or folder path; \".\" is the Agent folder."
+    },
+    "glob": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "description": "Only files matching, anywhere below path, e.g. \"*.md\", \"src/**/*.{js,ts}\", \"**\"."
+    },
+    "exclude": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "description": "Skip matching files or subtrees, overriding glob; same pattern syntax, e.g. \"generated/**\"."
+    },
+    "ignore": {
+      "type": "boolean",
+      "default": false,
+      "description": "Skip .gitignore/.ignore matches and system files."
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 100,
+      "description": "Maximum rows."
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0,
+      "description": "Skip this many rows."
+    }
+  }
+}
+```
+
+### `file-splice`
+
+Copy lines between existing, distinct UTF-8/UTF-16 files, preserving untouched target data, encoding and BOM; copied lines use the target's local newline style. Ranges use inclusive line numbers; target to omitted or zero inserts before from. Source stays unchanged.
+
+Source: `tools/file.js`; flags: trusted
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "source",
+    "target"
+  ],
+  "properties": {
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ],
+      "description": "Lines to copy.",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "File to copy lines from."
+        },
+        "from": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1,
+          "description": "First line, inclusive."
+        },
+        "to": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Last line, inclusive. Default: end of file."
+        }
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "from"
+      ],
+      "description": "Lines to replace, or insertion position.",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "File to change."
+        },
+        "from": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "First line, inclusive; insertion is before this line. Line count + 1 appends."
+        },
+        "to": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Last line, inclusive. Omitted or zero inserts before from."
+        }
+      }
+    }
+  }
+}
+```
+
+### `file-write`
+
+Create or overwrite a whole text file, creating missing parent folders. Preserve existing UTF-8/UTF-16 encoding and BOM; new files use UTF-8. A leading BOM in content is not doubled when the file already has one. Not undoable; use file-edit for targeted changes.
+
+Source: `tools/file.js`; flags: trusted
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "path",
+    "content"
+  ],
+  "properties": {
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "description": "File path."
+    },
+    "content": {
+      "type": "string",
+      "description": "Full file text; empty clears the file."
+    }
+  }
 }
 ```
 
@@ -758,190 +1125,6 @@ Source: `tools/question.js`; flags: safe, sandbox
 }
 ```
 
-### `read`
-
-Read files, list folders, or search contents. Heed skip and incomplete notices before assuming full coverage.
-
-Source: `tools/read.js`; flags: safe
-
-```json
-{
-  "type": "object",
-  "additionalProperties": false,
-  "required": [
-    "path"
-  ],
-  "properties": {
-    "path": {
-      "type": "string",
-      "maxLength": 4096,
-      "description": "File or folder, relative to the Agent folder or absolute inside the project. . is the current folder; ../ reaches project siblings."
-    },
-    "recursive": {
-      "type": "boolean",
-      "default": false,
-      "description": "Include subfolders."
-    },
-    "ignore": {
-      "type": "boolean",
-      "default": false,
-      "description": "Skip .gitignore/.ignore matches and system files in folder scans."
-    },
-    "glob": {
-      "minLength": 1,
-      "maxLength": 4096,
-      "maxItems": 128,
-      "items": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 4096
-      },
-      "description": "Only files matching a glob string or array, e.g. *.md, src/**/*.js, {a,b}. Slashless patterns match filenames."
-    },
-    "exclude": {
-      "minLength": 1,
-      "maxLength": 4096,
-      "maxItems": 128,
-      "items": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 4096
-      },
-      "description": "Skip files or subtrees matching a glob string or array; overrides glob."
-    },
-    "lines": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "from": {
-          "type": "integer",
-          "description": "Start."
-        },
-        "to": {
-          "type": "integer",
-          "description": "End."
-        },
-        "last": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Last N lines instead of from/to."
-        }
-      },
-      "description": "1-based inclusive line range; negative counts from the end (-1 is last)."
-    },
-    "characters": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "from": {
-          "type": "integer",
-          "description": "Start."
-        },
-        "to": {
-          "type": "integer",
-          "description": "End."
-        }
-      },
-      "description": "0-based, end-exclusive character slice of the selected lines; negative counts from the end."
-    },
-    "bytes": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "from": {
-          "type": "integer",
-          "description": "Start."
-        },
-        "to": {
-          "type": "integer",
-          "description": "End."
-        }
-      },
-      "description": "0-based, end-exclusive byte slice; negative counts from the end. Requires binary."
-    },
-    "search": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "text": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 4096,
-          "description": "Literal substring."
-        },
-        "regex": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 4096,
-          "description": "JavaScript regex, without / delimiters."
-        },
-        "ignoreCase": {
-          "type": "boolean",
-          "default": false,
-          "description": "Case-insensitive."
-        },
-        "invert": {
-          "type": "boolean",
-          "default": false,
-          "description": "Select non-matching lines."
-        },
-        "before": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 1000,
-          "default": 0,
-          "description": "Context lines before each match."
-        },
-        "after": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 1000,
-          "default": 0,
-          "description": "Context lines after each match."
-        }
-      },
-      "description": "Select lines matching text or regex (either)."
-    },
-    "limit": {
-      "type": "integer",
-      "minimum": 0,
-      "default": 100,
-      "description": "Maximum listing entries or matching lines (matching paths with info); context lines are extra. Omit with target to save all results within host budgets."
-    },
-    "offset": {
-      "type": "integer",
-      "minimum": 0,
-      "default": 0,
-      "description": "Skip this many entries or matches."
-    },
-    "info": {
-      "type": "boolean",
-      "default": false,
-      "description": "Return metadata, counts, or matching paths with per-file match counts instead of content."
-    },
-    "annotate": {
-      "type": "boolean",
-      "default": true,
-      "description": "Include MIME types, ranges, and locations; false gives plain text or paths."
-    },
-    "binary": {
-      "type": "boolean",
-      "default": false,
-      "description": "Read raw bytes; search then returns a match report."
-    },
-    "base64": {
-      "type": "boolean",
-      "default": false,
-      "description": "Base64-encode the selected data. Not with info."
-    },
-    "target": {
-      "type": "string",
-      "description": "Save the complete selected result to this project file instead of returning it; refuse incomplete output. Available only if `write` is available."
-    }
-  }
-}
-```
-
 ### `request`
 
 List Projects. Exchange requests / replies with external agents (not your worker/parent). Use to collaborate on complex tasks that require a number of teams to complete, or to file bug reports or ask questions in other projects. Not for delegating tasks to workers. Not for copying resources from other projects (user `resource`). Start an agent with `to: "new:<role-name>@<project>"`; later use the <name>@<project> from the result or from a received request's label. The receiver may refuse. Replies arrive as messages; finish your turn to wait. Projects: this (your own project).
@@ -1030,72 +1213,6 @@ Source: `tools/skill.js`; flags: safe
         "type": "string"
       },
       "description": "Skill names to load, e.g. [\"api-design\"]. Omit to list the catalog."
-    }
-  }
-}
-```
-
-### `splice`
-
-Copy source lines into target lines; source stays unchanged. Write a temporary source and use this tool for large edits. Use edit-undo with the returned edit id.
-
-Source: `tools/splice.js`; flags: trusted
-
-```json
-{
-  "type": "object",
-  "required": [
-    "source",
-    "target"
-  ],
-  "properties": {
-    "source": {
-      "type": "object",
-      "description": "Existing file and 1-based inclusive lines to copy.",
-      "required": [
-        "path",
-        "from",
-        "to"
-      ],
-      "properties": {
-        "path": {
-          "type": "string",
-          "description": "Source file inside the Agent folder."
-        },
-        "from": {
-          "type": "integer",
-          "description": "First source line."
-        },
-        "to": {
-          "type": "integer",
-          "description": "Last source line."
-        }
-      }
-    },
-    "target": {
-      "type": "object",
-      "description": "Existing file and 1-based inclusive lines to replace; at inserts before a line (or appends at line count + 1). If given with at, from and to must both equal at.",
-      "required": [
-        "path"
-      ],
-      "properties": {
-        "path": {
-          "type": "string",
-          "description": "Target file inside the Agent folder."
-        },
-        "from": {
-          "type": "integer",
-          "description": "First line to replace."
-        },
-        "to": {
-          "type": "integer",
-          "description": "Last line to replace."
-        },
-        "at": {
-          "type": "integer",
-          "description": "Insert before this line; line count + 1 appends."
-        }
-      }
     }
   }
 }
@@ -1306,37 +1423,6 @@ Source: `tools/worker-status.js`; flags: safe, trusted
     "commands": {
       "type": "boolean",
       "description": "Include message commands."
-    }
-  }
-}
-```
-
-### `write`
-
-Create or overwrite a text file in the Agent folder. Use edit for targeted changes; use read with target to copy files or save read results.
-
-Source: `tools/write.js`; flags: trusted
-
-```json
-{
-  "type": "object",
-  "additionalProperties": false,
-  "required": [
-    "path",
-    "content"
-  ],
-  "properties": {
-    "path": {
-      "type": "string",
-      "description": "Destination path inside the Agent folder, relative to it or an absolute contained path."
-    },
-    "content": {
-      "type": "string",
-      "description": "Full file text; an empty string creates or clears the file."
-    },
-    "ask": {
-      "type": "boolean",
-      "description": "Ask permission if the text references an existing outside path or an existing absolute project path; without permission, the write is refused."
     }
   }
 }
@@ -1997,13 +2083,14 @@ Creation timestamp in ISO form.
 
 Returns `string` — Creation timestamp in ISO form.
 
-### `Agent.Context.deleteAll({ dir } = {…})`
+### `Agent.Context.deleteAll({ dir, cwd } = {…})`
 
-Delete EVERY session file in the folder (the /sessions-delete-all!
-contract — the user confirmed; foreign files stay untouched).
+Delete session files, optionally restricted to one project origin.
+Foreign files stay untouched; callers own user confirmation.
 
 - `[options]` (Object)
 - `[options.dir]` (string)
+- `[options.cwd]` (string) — Only delete sessions of this origin folder.
 
 Returns `{deleted: number}`
 

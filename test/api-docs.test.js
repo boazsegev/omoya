@@ -278,12 +278,12 @@ describe("generated API documentation", () => {
 
   test("compact schemas retain object fields and prose for mixed-shape inputs", async () => {
     const text = await generate();
-    for (const name of ["edit", "write"]) {
+    for (const name of ["file-edit", "file-write"]) {
       const section = text.split(`### \`Env.toolDescription.${name}.inputSchema\`\n\n\`\`\`schema\n`)[1]?.split("\n```")[0];
       expect(section).toContain('"path');
       expect(section).not.toBe('"unknown"');
     }
-    expect(text).toContain('"glob?": "Only files matching a glob');
+    expect(text).toContain('"glob?": "string"');
     expect(text).toContain('"forms": "Task schedule: a string');
     expect(text).toContain('"forms": "Optional focused preview: a plain string');
   }, 20_000);

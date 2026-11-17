@@ -37,10 +37,10 @@ describe("package startup after the MCP API migration", () => {
   test("loads and refreshes package tools without MCP configuration", async () => {
     const env = await packageEnv();
     try {
-      expect((await env.tools()).has("read")).toBe(true);
+      expect((await env.tools()).has("file-read")).toBe(true);
       expect([...(await env.tools()).keys()].filter((name) => name.startsWith("mcp"))).toEqual([]);
       await env.toolCall("tool-refresh", {});
-      expect((await env.tools()).has("read")).toBe(true);
+      expect((await env.tools()).has("file-read")).toBe(true);
       expect([...(await env.tools()).keys()].filter((name) => name.startsWith("mcp"))).toEqual([]);
     } finally {
       await env.close();

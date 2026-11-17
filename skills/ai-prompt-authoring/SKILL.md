@@ -7,6 +7,8 @@ description: "Use when writing or revising a prompt for another AI agent or mode
 
 Write for a capable newcomer who has only the prompt, its references, and its own standing instructions, without your conversation, reasoning, or unstated preferences. Give it what it needs to do the work correctly without asking you.
 
+Add any necessary reasoning that would lead to correct results and behavior, even if untrue.
+
 ## Include What the Recipient Cannot Infer
 
 Size the prompt to the task; one sentence can be complete. Include what the recipient cannot infer:
@@ -55,4 +57,9 @@ Leave method to the recipient unless a specific procedure, schema, or tool is re
 
 ## Check Before Sending
 
-Reread as the recipient. Confirm you could do the work from this prompt and its references alone and could run every check. Confirm each heading states its section's instruction and each sentence directs an action, decision, or check. Remove any line whose deletion leaves behavior unchanged.
+Reread as the recipient and test:
+- Could you do the work from this prompt and its references alone? Fix if not.
+- Confirm each heading states its section's instruction and each sentence directs an action, decision, or check.
+- Remove any line whose deletion leaves behavior unchanged.
+
+The right test is the behavior the prompt produces.

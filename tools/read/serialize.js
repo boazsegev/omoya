@@ -1,9 +1,7 @@
 /** Payload serialization shared by read and read.target; operational status never enters saved data. */
 import { toolRevision } from "../../lib/tool-runtime.js";
 const revision = toolRevision();
-const { infoBlock } = await import(`./util.js?revision=${revision}`);
-
-function escapedPath(path) { return /[\r\n\t]/.test(path) ? JSON.stringify(path) : path; }
+const { infoBlock, escapedPath } = await import(`./util.js?revision=${revision}`);
 
 function infoText(result) {
   const { query, metadata } = result;
@@ -33,17 +31,17 @@ function recordsText(result) {
 
 function textPayload(result) {
   const { query } = result;
-  if (result.binarySkipped) return `binary file: ${query.path} (no data; use binary: true to read or search bytes)`;
+  if (result.binarySkipped) return `binary file: ${escapedPath(query.path)} (no data; use binary: true to read or search bytes)`;
   if (query.info) return infoText(result);
   if (query.search) {
     const body = recordsText(result);
     if (!query.annotate) return body;
-    return body ? `search ${query.path} (${result.returned} selected lines shown):\n${body}` : `search: no selected lines in ${query.path}${result.complete ? "" : " (scan incomplete)"}`;
+    return body ? `search ${escapedPath(query.path)} (${result.returned} selected lines shown):\n${body}` : `search: no selected lines in ${escapedPath(query.path)}${result.complete ? "" : " (scan incomplete)"}`;
   }
   if (result.kind === "folder") {
     const body = recordsText(result);
     if (!query.annotate) return body;
-    return `${query.glob.length ? "find" : "ls"} ${query.path}${query.recursive ? " (recursive)" : ""}:\n${body}${result.hint ? `\n${result.hint}` : ""}`;
+    return `${query.glob.length ? "find" : "ls"} ${escapedPath(query.path)}${query.recursive ? " (recursive)" : ""}:\n${body}${result.hint ? `\n${result.hint}` : ""}`;
   }
   const header = query.annotate ? `[${result.mime}]\n${(result.descriptions ?? []).map((text) => `[${text}]\n`).join("")}` : "";
   return header + result.payload;

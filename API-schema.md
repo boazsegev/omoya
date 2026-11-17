@@ -228,8 +228,8 @@ Compact contract notation, not executable TypeScript or a validation schema. Acc
 
 - PUBLISHES — the module shape a tool file must export — `lib/env/tools.js`
 - PUBLISHES — registration and the catalog (Env.tools(safe, selector) -> ToolInfo; provider tools shadow) — `lib/env/tool-registry.js`
-- PUBLISHES — a worked example: the minimal wrapper shape (read-only, no ctx) — `tools/read.js`
-- PUBLISHES — a worked example: sandboxed (`sandbox: true`, forked, write-jailed) — `tools/write.js`
+- PUBLISHES — file tools: descriptions, handlers and shared budget settings — `tools/file.js`
+- PUBLISHES — a worked example: sandboxed (`sandbox: true`, forked, write-jailed) — `tools/bash.js`
 - PUBLISHES — Agent-owned background commands: bash(background) and process-list/output/stop — `tools/process.js`
 - PUBLISHES — Agent's current filtered model-facing descriptors — `lib/agent.js`
 - REQUIRES — internal dispatch constructs every in-process call's (args, ctx); tools receive capabilities, hosts do not construct them — `lib/agent/tool-context.js`
@@ -305,7 +305,7 @@ Compact contract notation, not executable TypeScript or a validation schema. Acc
 
 ## Core tool catalog (live schemas)
 
-Run a Bash command in the working folder; return output and any exit code. Prefer read to inspect folders.
+Run a Bash command in the working folder; return output and any exit code. Prefer file-list to inspect folders.
 
 Source: `tools/bash.js`; flags: sandbox
 
@@ -320,15 +320,14 @@ Source: `tools/bash.js`; flags: sandbox
 }
 ```
 
-Replace exact text in one file. Read the file first, then send oldText/newText pairs from its current content. Merge nearby or overlapping changes into one edit. Set matchAll on an item to replace every occurrence of that item's oldText. Use edit-undo with the returned edit id to reverse it.
+Replace text in one UTF-8/UTF-16 file, preserving untouched data, encoding and BOM. Match exact text first (LF/CRLF equivalent), then tolerate trailing whitespace, smart quotes, Unicode dashes and special spaces; fuzzy use is reported. Matches must be unique unless matchAll; edits must not overlap. New text uses local newline style.
 
-Source: `tools/edit.js`; flags: trusted
+Source: `tools/file.js`; flags: trusted
 
-### `Env.toolDescription.edit.inputSchema`
+### `Env.toolDescription.file-edit.inputSchema`
 
 ```schema
 {
-  "ask?": "boolean",
   "edits": {
     "array": {
       "matchAll?": "boolean",
@@ -340,15 +339,105 @@ Source: `tools/edit.js`; flags: trusted
 }
 ```
 
-Reverse a recent edit using its returned edit id and the same file path. The file must still hold the replacement text at the edited positions; otherwise read the file and make a new targeted edit. Undo itself returns an edit id for redo.
+Reverse a file-edit or file-splice in a UTF-8/UTF-16 file by its edit id; returns a redo id. Encoding and BOM must remain unchanged. Changed text must remain at its recorded positions; whole-file writes cannot be undone.
 
-Source: `tools/edit.js`; flags: trusted
+Source: `tools/file.js`; flags: trusted
 
-### `Env.toolDescription.edit-undo.inputSchema`
+### `Env.toolDescription.file-edit-undo.inputSchema`
 
 ```schema
 {
   "editId": "string",
+  "path": "string",
+}
+```
+
+List a folder's entries (files with sizes, folders ending in /), or with glob, matching files in the whole tree. Never searches contents.
+
+Source: `tools/file.js`; flags: safe
+
+### `Env.toolDescription.file-list.inputSchema`
+
+```schema
+{
+  "exclude?": "string",
+  "glob?": "string",
+  "ignore?": "boolean",
+  "limit?": "integer",
+  "offset?": "integer",
+  "path?": "string",
+}
+```
+
+Read one file: decoded UTF-8/UTF-16 text, a hex dump of binary bytes, or a recognized binary image. Content determines text versus binary, not the extension. Use file-search to find lines, file-list for folders.
+
+Source: `tools/file.js`; flags: safe
+
+### `Env.toolDescription.file-read.inputSchema`
+
+```schema
+{
+  "info?": "boolean",
+  "limit?": "integer",
+  "lines?": "boolean",
+  "offset?": "integer",
+  "path": "string",
+}
+```
+
+Find matching lines in one file or a folder tree, or nonmatching lines with invert. Returns path:line: text; unmarked text is exact, excerpts are marked. Context lines count toward pagination; use file-list for names only.
+
+Source: `tools/file.js`; flags: safe
+
+### `Env.toolDescription.file-search.inputSchema`
+
+```schema
+{
+  "context?": "integer",
+  "exclude?": "string",
+  "files?": "boolean",
+  "glob?": "string",
+  "ignore?": "boolean",
+  "ignoreCase?": "boolean",
+  "invert?": "boolean",
+  "limit?": "integer",
+  "literal?": "boolean",
+  "offset?": "integer",
+  "path?": "string",
+  "pattern": "string",
+}
+```
+
+Copy lines between existing, distinct UTF-8/UTF-16 files, preserving untouched target data, encoding and BOM; copied lines use the target's local newline style. Ranges use inclusive line numbers; target to omitted or zero inserts before from. Source stays unchanged.
+
+Source: `tools/file.js`; flags: trusted
+
+### `Env.toolDescription.file-splice.inputSchema`
+
+```schema
+{
+  "source": {
+    "from?": "integer",
+    "path": "string",
+    "to?": "integer",
+  },
+  "target": {
+    "from": "integer",
+    "path": "string",
+    "to?": "integer",
+  },
+}
+```
+
+Create or overwrite a whole text file, creating missing parent folders. Preserve existing UTF-8/UTF-16 encoding and BOM; new files use UTF-8. A leading BOM in content is not doubled when the file already has one. Not undoable; use file-edit for targeted changes.
+
+Source: `tools/file.js`; flags: trusted
+
+### `Env.toolDescription.file-write.inputSchema`
+
+```schema
+{
+  "content": "string",
   "path": "string",
 }
 ```
@@ -496,50 +585,6 @@ Source: `tools/question.js`; flags: safe, sandbox
 }
 ```
 
-Read files, list folders, or search contents. Heed skip and incomplete notices before assuming full coverage.
-
-Source: `tools/read.js`; flags: safe
-
-### `Env.toolDescription.read.inputSchema`
-
-```schema
-{
-  "annotate?": "boolean",
-  "base64?": "boolean",
-  "binary?": "boolean",
-  "bytes?": {
-    "from?": "integer",
-    "to?": "integer",
-  },
-  "characters?": {
-    "from?": "integer",
-    "to?": "integer",
-  },
-  "exclude?": "Skip files or subtrees matching a glob string or array; overrides glob.",
-  "glob?": "Only files matching a glob string or array, e.g. *.md, src/**/*.js, {a,b}. Slashless patterns match filenames.",
-  "ignore?": "boolean",
-  "info?": "boolean",
-  "limit?": "integer",
-  "lines?": {
-    "from?": "integer",
-    "last?": "integer",
-    "to?": "integer",
-  },
-  "offset?": "integer",
-  "path": "string",
-  "recursive?": "boolean",
-  "search?": {
-    "after?": "integer",
-    "before?": "integer",
-    "ignoreCase?": "boolean",
-    "invert?": "boolean",
-    "regex?": "string",
-    "text?": "string",
-  },
-  "target?": "string",
-}
-```
-
 List Projects. Exchange requests / replies with external agents (not your worker/parent). Use to collaborate on complex tasks that require a number of teams to complete, or to file bug reports or ask questions in other projects. Not for delegating tasks to workers. Not for copying resources from other projects (user `resource`). Start an agent with `to: "new:<role-name>@<project>"`; later use the <name>@<project> from the result or from a received request's label. The receiver may refuse. Replies arrive as messages; finish your turn to wait. Projects: this (your own project).
 
 Source: `tools/request.js`; flags: trusted
@@ -580,28 +625,6 @@ Source: `tools/skill.js`; flags: safe
 {
   "names?": {
     "array": "string",
-  },
-}
-```
-
-Copy source lines into target lines; source stays unchanged. Write a temporary source and use this tool for large edits. Use edit-undo with the returned edit id.
-
-Source: `tools/splice.js`; flags: trusted
-
-### `Env.toolDescription.splice.inputSchema`
-
-```schema
-{
-  "source": {
-    "from": "integer",
-    "path": "string",
-    "to": "integer",
-  },
-  "target": {
-    "at?": "integer",
-    "from?": "integer",
-    "path": "string",
-    "to?": "integer",
   },
 }
 ```
@@ -694,20 +717,6 @@ Source: `tools/worker-status.js`; flags: safe, trusted
   "commands?": "boolean",
   "models?": "boolean",
   "workers?": "boolean",
-}
-```
-
-Create or overwrite a text file in the Agent folder. Use edit for targeted changes; use read with target to copy files or save read results.
-
-Source: `tools/write.js`; flags: trusted
-
-### `Env.toolDescription.write.inputSchema`
-
-```schema
-{
-  "ask?": "boolean",
-  "content": "string",
-  "path": "string",
 }
 ```
 

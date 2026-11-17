@@ -1,7 +1,7 @@
 // test/env-settings-schema.test.js — proof for the DEFAULTS SCHEMA
 // (lib/env/settings-schema.js, env.settingsSchema()): the core keys
 // Env seeds, and a loaded tool's own settingsSchema() contribution
-// (tools/read.js's `read` key). Contract only: keys exist with a default + description and
+// (tools/file.js's `read` key). Contract only: keys exist with a default + description and
 // tool contributions merge/drop — the DEFAULT VALUES themselves are
 // content, free to change without touching this test.
 import { describe, expect, test } from "bun:test";
@@ -23,10 +23,10 @@ describe("env.settingsSchema()", () => {
     expect(schema.tools.default).toEqual({ folders: {}, timeout: 120_000, timeoutLimit: 1_200_000, concurrency: 3 });
     for (const retired of ["tool", "toolTimeout", "toolTimeoutLimit", "contextGuardCap", "contextGuardTurnCap", "maxAttempts", "retryBase", "retryMax"]) expect(schema[retired]).toBeUndefined();
     expect(schema.mcp).toEqual({ default: {}, layers: ["package", "user"], description: expect.any(String) }); // core: Env owns MCP
-    expect(schema.read).toBeUndefined(); // owned by tools/read.js, not core — absent until it loads
+    expect(schema.read).toBeUndefined(); // owned by tools/file.js, not core — absent until it loads
   });
 
-  test("a loaded tool's settingsSchema() merges in (tools/read.js contributes `read`)", async () => {
+  test("a loaded tool's settingsSchema() merges in (tools/file.js contributes `read`)", async () => {
     const dir = mkdtempSync("./ai-tmp/schema-");
     const env = await Env.open(dir, { dir, settingsDir: dir, settings: {}, init: { providers: false, tools: false, detect: false, models: false } });
     await toolsLoad(env, { dirs: ["./tools"] });

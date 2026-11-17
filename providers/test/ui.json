@@ -46,7 +46,7 @@
   ],
   [
     {
-      "text": "The note was created, read, and marked done. Next is the question UI — highlight an option to see its extra information (description and focused preview)."
+      "text": "The note was created, read, and marked done. Next is the question UI \u2014 highlight an option to see its extra information (description and focused preview)."
     },
     {
       "toolCall": {
@@ -95,7 +95,7 @@
                     "type": "code",
                     "language": "bash",
                     "title": "Files",
-                    "content": "write → read → edit → read → rm"
+                    "content": "write \u2192 read \u2192 edit \u2192 read \u2192 rm"
                   }
                 },
                 {
@@ -119,11 +119,10 @@
     },
     {
       "toolCall": {
-        "name": "write",
+        "name": "file-write",
         "arguments": {
           "path": "ai-tmp/test-ui-demo.txt",
-          "content": "before\n",
-          "ask": false
+          "content": "before\n"
         }
       }
     }
@@ -131,20 +130,9 @@
   [
     {
       "toolCall": {
-        "name": "read",
+        "name": "file-read",
         "arguments": {
-          "path": "ai-tmp/test-ui-demo.txt",
-          "startLine": 1,
-          "endLine": 20,
-          "startChar": 0,
-          "endChar": 1000,
-          "binary": false,
-          "base64": false,
-          "search": "",
-          "ignoreCase": false,
-          "maxMatches": 100,
-          "recursive": false,
-          "info": false
+          "path": "ai-tmp/test-ui-demo.txt"
         }
       }
     }
@@ -152,7 +140,7 @@
   [
     {
       "toolCall": {
-        "name": "edit",
+        "name": "file-edit",
         "arguments": {
           "path": "ai-tmp/test-ui-demo.txt",
           "edits": [
@@ -161,7 +149,6 @@
               "newText": "after"
             }
           ],
-          "ask": false,
           "rollback": ""
         }
       }
@@ -170,20 +157,9 @@
   [
     {
       "toolCall": {
-        "name": "read",
+        "name": "file-read",
         "arguments": {
-          "path": "ai-tmp/test-ui-demo.txt",
-          "startLine": 1,
-          "endLine": 20,
-          "startChar": 0,
-          "endChar": 1000,
-          "binary": false,
-          "base64": false,
-          "search": "",
-          "ignoreCase": false,
-          "maxMatches": 100,
-          "recursive": false,
-          "info": false
+          "path": "ai-tmp/test-ui-demo.txt"
         }
       }
     }

@@ -92,7 +92,7 @@ describe("e2e smoke (MVP gate): scripted test provider + read + sessions + all b
     // turn 1: the model calls read; turn 2 (after the tool result
     // lands in the context): it answers with the passphrase.
     script([
-      [{ toolCall: { name: "read", arguments: { path: TARGET } } }],
+      [{ toolCall: { name: "file-read", arguments: { path: TARGET } } }],
       [{ text: `The passphrase is: ${NONCE}` }],
     ]);
     const { stdout, stderr, exit } = await run(cli.agent, {
@@ -100,7 +100,7 @@ describe("e2e smoke (MVP gate): scripted test provider + read + sessions + all b
       args: ["--model", "test/test-model", "--session", SESSION],
     });
     expect(exit).toBe(0);
-    expect(stderr).toContain("tool read: ok");
+    expect(stderr).toContain("tool file-read: ok");
 
     const events = stdout.trim().split("\n").filter((l) => l.startsWith("{")).map(JSON.parse);
     const done = events.at(-1);
@@ -119,7 +119,7 @@ describe("e2e smoke (MVP gate): scripted test provider + read + sessions + all b
     expect(records.map((m) => m.type)).toEqual([2, 3, 4, 3]); // deterministic now
     // the read result really landed in the context (nonce from disk)
     const toolResult = records[2];
-    expect(toolResult.name).toBe("read");
+    expect(toolResult.name).toBe("file-read");
     expect(alnum(toolResult.content.map((b) => b.text ?? "").join(" "))).toContain(alnum(NONCE));
   }, T);
 

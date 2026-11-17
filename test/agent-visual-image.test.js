@@ -30,7 +30,7 @@ describe("scripted agent read PNG → next provider wire", () => {
       const env = await testEnv();
       writeFileSync(join(env.folder, PATH), Buffer.from(PNG, "base64"));
       await toolsLoad(env, { dirs: ["./tools"] });
-      const io = scriptedIO([TOOLCALL(0, "shot", "read", { path: PATH, binary: true, annotate: false }), TEXT(0, "I saw it")]);
+      const io = scriptedIO([TOOLCALL(0, "shot", "file-read", { path: PATH }), TEXT(0, "I saw it")]);
       const requestWires = [];
       const write = io.write.bind(io);
       io.write = async (context, callbacks, options) => {

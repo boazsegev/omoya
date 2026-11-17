@@ -181,7 +181,7 @@ ${TOOL("quiet", "ok")}`,
     expect(roots.slice(-2)).toEqual([first, second]);
     expect(new Set(roots).size).toBe(roots.length); // deduped, never twice
     const names = await toolsLoad(env);
-    for (const expected of ["one", "two", "read", "bash", "tool-refresh"]) {
+    for (const expected of ["one", "two", "file-read", "bash", "tool-refresh"]) {
       expect(names).toContain(expected);
     }
   });

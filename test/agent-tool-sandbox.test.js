@@ -285,10 +285,10 @@ describe("sandbox: true — the shared OS write sandbox for any tool", () => {
     const env = await Env.open(project, { dir: project, settings: {} });
     await toolsLoad(env);
     const agent = await Agent.create({ env, folder: "agent" });
-    const write = (path) => callToolSandboxed({ env, name: "write", file: fileOf(env, "write"),
+    const write = (path) => callToolSandboxed({ env, name: "file-write", file: fileOf(env, "file-write"),
       args: { path, content: "agent" }, sandbox: true, cwd: agent.folder });
     expect((await write("../sibling.txt")).ok).toBe(false);
-    expect(await write("own.txt")).toEqual({ ok: true, value: "Successfully wrote 5 bytes to own.txt" });
+    expect(await write("own.txt")).toEqual({ ok: true, value: expect.stringContaining("own.txt") });
     expect(readFileSync(`${folder}/own.txt`, "utf8")).toBe("agent");
     expect(existsSync(`${project}/sibling.txt`)).toBe(false);
     if (![null, "delegated"].includes(osSandboxKind())) {
@@ -308,12 +308,12 @@ describe("sandbox: true — the shared OS write sandbox for any tool", () => {
       args, sandbox: true, cwd: agent.folder });
     const relativeProject = relative(folder, project);
     writeFileSync(`${project}/project.txt`, "project");
-    expect((await call("write", { path: `${relativeProject}/denied.txt`, content: "x" })).ok).toBe(false);
-    expect(await call("write", { path: "own.txt", content: "own" })).toEqual({ ok: true, value: "Successfully wrote 3 bytes to own.txt" });
-    expect((await call("read", { path: `${relativeProject}/project.txt`, annotate: false })).value).toBe("project");
-    expect((await call("read", { path: "own.txt", annotate: false })).value).toBe("own");
-    expect((await call("read", { path: `${relativeProject}/project.txt`, target: "copy.txt" })).ok).toBe(true);
-    expect((await call("read", { path: "own.txt", target: `${relativeProject}/denied-copy.txt` })).ok).toBe(false);
+    expect((await call("file-write", { path: `${relativeProject}/denied.txt`, content: "x" })).ok).toBe(false);
+    expect(await call("file-write", { path: "own.txt", content: "own" })).toEqual({ ok: true, value: expect.stringContaining("own.txt") });
+    expect((await call("file-read", { path: `${relativeProject}/project.txt` })).value).toContain("project");
+    expect((await call("file-read", { path: "own.txt" })).value).toContain("own");
+    expect((await call("file-write", { path: "copy.txt", content: "project" })).ok).toBe(true);
+    expect((await call("file-write", { path: `${relativeProject}/denied-copy.txt`, content: "own" })).ok).toBe(false);
     expect(readFileSync(`${folder}/copy.txt`, "utf8")).toBe("project");
     if (![null, "delegated"].includes(osSandboxKind())) {
       const bash = await call("bash", { command: `printf x > ${relativeProject}/shell-denied.txt` });

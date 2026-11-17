@@ -120,7 +120,7 @@ export function toolDescription() {
     // protocol, so bash remains forked and OS-sandboxed while streaming.
     sandbox: true,
     inProcess: ({ background }) => background === true,
-    description: "Run a Bash command in the working folder; return output and any exit code. Prefer read to inspect folders.",
+    description: "Run a Bash command in the working folder; return output and any exit code. Prefer file-list to inspect folders.",
     inputSchema: { type: "object", properties: {
       command: { type: "string", description: "The Bash command to run within a weak sandbox (no cd or ln).  \`\\\` is often rejected unless it matches known allowed path within this folder tree (save temporary scripts files before running them)." },
       timeout: { type: "integer", description: "Requested milliseconds timeout (default: 120000; capped at 1200000)" },

@@ -105,8 +105,8 @@ const CONTRACTS = [
     sources: [
       { label: "PUBLISHES — the module shape a tool file must export", file: "lib/env/tools.js", moduleDoc: true, symbols: ["scanToolRoots"] },
       { label: "PUBLISHES — registration and the catalog (Env.tools(safe, selector) -> ToolInfo; provider tools shadow)", file: "lib/env/tool-registry.js", symbols: ["registerTool", "toolsList", "callTool"] },
-      { label: "PUBLISHES — a worked example: the minimal wrapper shape (read-only, no ctx)", file: "tools/read.js", example: true },
-      { label: "PUBLISHES — a worked example: sandboxed (`sandbox: true`, forked, write-jailed)", file: "tools/write.js", example: true },
+      { label: "PUBLISHES — file tools: descriptions, handlers and shared budget settings", file: "tools/file.js", example: true },
+      { label: "PUBLISHES — a worked example: sandboxed (`sandbox: true`, forked, write-jailed)", file: "tools/bash.js", example: true },
       { label: "PUBLISHES — Agent-owned background commands: bash(background) and process-list/output/stop", file: "tools/process.js", symbols: ["processList", "processOutput", "processStop", "toolDescription"] },
       { label: "PUBLISHES — Agent's current filtered model-facing descriptors", file: "lib/agent.js", members: { class: "Agent", names: ["tools"] } },
       { label: "REQUIRES — internal dispatch constructs every in-process call's (args, ctx); tools receive capabilities, hosts do not construct them", file: "lib/agent/tool-context.js", symbols: ["toolContextFor"] },
@@ -797,7 +797,7 @@ export async function collectToolCatalog(dir = join(ROOT, "tools")) {
  * package-scoped Env loads ONLY the package's own tools/ (never
  * configured tool roots — this must build identically on every
  * machine) and env.settingsSchema() is collected verbatim, so a
- * tool's own contributed key (tools/read.js's `read`) appears exactly
+ * tool's own contributed key (tools/file.js's `read`) appears exactly
  * as it would at runtime. Each entry keeps its complete schema so
  * renderers can expose it on demand instead of expanding nested
  * defaults (such as themes) into the page.

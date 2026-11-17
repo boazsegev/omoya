@@ -2,6 +2,39 @@
 
 Releases are listed newest first. The embedded library follows [Semantic Versioning](https://semver.org/); App and GTUI APIs do not. Model-facing tool schemas may change between runs because agents receive the current tool catalog.
 
+## [Unreleased]
+
+## [0.3.4] - 2026-11-22
+
+### Added
+
+- Seven file tools separate discovery, reading, and mutations: `file-read`, `file-list`, `file-search`, `file-write`, `file-edit`, `file-splice`, and `file-edit-undo`. Edits and splices support undo/redo; whole-file writes do not.
+- File inspection detects UTF-8/UTF-16 text and binary images from content, independently of extensions. Mutations preserve existing encoding and byte order marks, including splices between differently encoded files; new files use UTF-8.
+- `file-list` and `file-search` accept exclusion globs that prune matching subtrees. Search also supports nonmatching-line selection and per-file line counts.
+- Web settings and the Web/TUI `/session-delete-project!` command can delete saved sessions for the current project without affecting other projects, after confirmation. Library callers can restrict `Context.deleteAll({ cwd })` to one project's sessions.
+- Web file previews now support HTML, source code, configuration files, and extensionless scripts with recognized shebangs, alongside Markdown. Open previews from the file tree's preview link or by double-clicking a supported file; the 10 MB limit still applies. HTML previews disable scripts, forms, and remote resource requests.
+- Code previews include theme-aware built-in syntax highlighting for files up to 2 MiB. For files up to 1 MiB, an optional “Enhanced highlighting” button loads Highlight.js from cdnjs without sending file contents; larger previews remain plain text.
+- `Omoya-Sakura` and `Indian-Summer` themes provide light and dark palettes.
+
+### Changed
+
+- The Web project menu groups views under a “Groups” heading with project counts and places the current-project check mark before its label.
+- Named sessions in the Web sidebar show their name first, time and message count second, and a small text preview third.
+- Web file previews recognize the new `file-read` headers and MIME metadata.
+- The Web file tree hides `.DS_Store` files.
+
+### Removed
+
+- **BREAKING:** Removed the legacy `read`, `write`, `edit`, `splice`, and `edit-undo` tools. Update tool calls and integrations to their replacements, which use different arguments:
+  - Use `file-read` for one file, `file-list` for names, and `file-search` for contents. `file-read.offset` is 1-based (negative values count from the end); `file-list.offset` and `file-search.offset` skip rows from 0. `limit` specifies a count.
+  - Use `file-write`, `file-edit`, `file-splice`, and `file-edit-undo` for mutations. Splice ranges use inclusive `from`/`to` line numbers; an omitted, nonpositive, false, or reversed `target.to` inserts before `target.from` without deleting lines.
+  - The new tools do not expose legacy `read.target`, byte/base64 modes, or `ask` arguments. `file-read` uses `lines: false` for text characters or a binary hex dump. Inspection budgets retain the `read` settings namespace.
+
+### Fixed
+
+- `worker-status` lists only models with free capacity, omitting unavailable models.
+- The Web file browser follows project and conversation project switches while retaining each project's folder state.
+
 ## 0.3.3 — 2026-11-17
 
 ### Added

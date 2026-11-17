@@ -12,6 +12,7 @@ import {
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { NAMES } from "../lib/namespace.js";
 import { wrapperNames } from "../bin/scripts/index.js";
+import { staticAssets } from "../lib/app/web/host.js";
 
 const ROOT = resolve(".");
 // Generated/ignored AI folders and local package installs are not distributable source.
@@ -52,12 +53,14 @@ function binFiles(dir = "bin") {
   return out;
 }
 
-const FILE_URL = /new\s+URL\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*\)/g;
+// Match complete string tokens before URL expressions, so quoted source samples
+// cannot be mistaken for executable file references. Bun removes comments first.
+const FILE_URL = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|new\s+URL\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*\)/g;
 const transpiler = new Bun.Transpiler({ loader: "js" });
 
-function matches(file, pattern) {
-  const text = readFileSync(file, "utf8");
-  return [...text.matchAll(pattern)].map((match) => match[1]);
+function fileRoots(source) {
+  const code = transpiler.transformSync(source);
+  return [...code.matchAll(FILE_URL)].flatMap((match) => match[1] === undefined ? [] : [match[1]]);
 }
 
 /** Bun parses actual module syntax, avoiding quoted fixture/source examples. */
@@ -93,7 +96,12 @@ describe("standalone source tree (zero required external dependencies)", () => {
 
   test("imports use runtime builtins, internal relative files, or guarded optional marked", () => {
     const offenders = [];
+    const browserAssets = staticAssets();
+    const publicRoot = "lib/app/web/public/";
     for (const file of SURFACES) {
+      // Browser modules resolve against HTTP routes, including host-mapped shared
+      // modules, rather than physical siblings in the public source folder.
+      if (file.startsWith(publicRoot)) continue;
       for (const spec of specifiers(file)) {
         if (spec.startsWith("node:") || spec === "bun:test" || spec === "bun:ffi" || spec === "bun:jsc") continue;
         if (spec === "marked") continue; // optional everywhere; runtime guard proven below
@@ -102,13 +110,33 @@ describe("standalone source tree (zero required external dependencies)", () => {
         if (!insideRoot(target) || !existsSync(target)) offenders.push(`${file}: ${spec} -> ${target}`);
       }
     }
+    for (const [route, source] of browserAssets) {
+      if (!route.endsWith(".js")) continue;
+      for (const { path: spec } of transpiler.scan(source).imports) {
+        const target = new URL(spec, `http://localhost${route}`);
+        if (!spec.startsWith(".") || !browserAssets.has(target.pathname)) {
+          offenders.push(`${route}: ${spec} -> ${target.pathname}`);
+        }
+      }
+    }
     expect(offenders).toEqual([]);
+  });
+
+  test("file root scanning ignores quoted source and comments but retains real references", () => {
+    const source = `
+      const example = 'new URL("./quoted.css", import.meta.url)';
+      const template = \`new URL("./template.css", import.meta.url)\`;
+      // new URL("./comment.css", import.meta.url)
+      /* new URL("./block.css", import.meta.url) */
+      export const root = new URL("./real.css", import.meta.url);
+    `;
+    expect(fileRoots(source)).toEqual(["./real.css"]);
   });
 
   test("import.meta.url file roots resolve inside this project", () => {
     const offenders = [];
     for (const file of SURFACES) {
-      for (const spec of matches(file, FILE_URL)) {
+      for (const spec of fileRoots(readFileSync(file, "utf8"))) {
         const target = resolve(dirname(file), spec);
         if (!insideRoot(target) || !existsSync(target)) offenders.push(`${file}: ${spec} -> ${target}`);
       }

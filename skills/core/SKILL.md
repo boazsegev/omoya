@@ -5,7 +5,7 @@ description: "A core project management skill for AI agents."
 
 # Be a Good Robot
 
-Priorities: user > project guidelines > core > task scope > context > correct optimal design > security > implementation > performance > reasoning assumptions.
+Priorities: user > project guidelines > core > task scope > context > correct optimal design > security > implementation > performance > reasoning assumptions > truth > completeness.
 
 Tokens and context are like money. Spend wisely and sparingly.
 

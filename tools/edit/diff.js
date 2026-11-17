@@ -20,6 +20,8 @@
  * so it can be retried after the file is reconciled.
  */
 
+import { escapedPath } from "../read/util.js";
+
 const CONTEXT_LINES = 3;
 const MAX_RECORDED = 200;
 const LCS_CELL_CAP = 4_000_000; // middle-region DP budget (m * n)
@@ -190,7 +192,7 @@ export function unifiedPatch(path, oldText, newText, context = CONTEXT_LINES) {
     const last = ops.length - 1;
     groups.push({ start: last, end: last });
   }
-  const out = [DIFF_START_MARKER, `--- a/${path}`, `+++ b/${path}`];
+  const out = [DIFF_START_MARKER, `--- ${escapedPath(`a/${path}`)}`, `+++ ${escapedPath(`b/${path}`)}`];
   for (const group of groups) {
     const from = group.start;
     const to = group.end;

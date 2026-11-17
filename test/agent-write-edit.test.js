@@ -13,8 +13,8 @@
 import { describe, expect, test, afterEach } from "bun:test";
 import { mkdirSync, symlinkSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import "../lib/env.js"; // sets the global Env the tool wrappers stamp with
-import { write, toolDescription as writeDescription } from "../tools/write.js";
-import { edit, editUndo, toolDescription as editDescription } from "../tools/edit.js";
+import { write, toolDescription as writeDescription } from "./fixtures/legacy-tools/write.js";
+import { edit, editUndo, toolDescription as editDescription } from "./fixtures/legacy-tools/edit.js";
 import { findTraversal, findWriteTraversal, traversalSnippet } from "../tools/guard/paths.js";
 import Agent from "../lib/agent.js";
 import { testEnv } from "./fakes.js";
@@ -240,18 +240,18 @@ describe("edit tool (pi semantics)", () => {
       if (!agent.can.write) {
         // Linux CI without bubblewrap forces read-only mode at construction;
         // editing must be refused, never bypass the security gate for this test.
-        await expect(env.toolCall("edit", { path, edits: [{ oldText: "alpha", newText: "ALPHA" }] }, { agent }))
+        await expect(env.toolCall("file-edit", { path, edits: [{ oldText: "alpha", newText: "ALPHA" }] }, { agent }))
           .rejects.toThrow(/safe mode/);
         expect(readFileSync(path, "utf8")).toBe("alpha\n");
         return;
       }
-      await expect(env.toolCall("edit", { path, edits: [{ oldText: "alpha", newText: "ALPHA" }] }, { agent, call: { callId: "manual-edit" } }))
+      await expect(env.toolCall("file-edit", { path, edits: [{ oldText: "alpha", newText: "ALPHA" }] }, { agent, call: { callId: "manual-edit" } }))
         .resolves.toHaveProperty("result");
       expect(readFileSync(path, "utf8")).toBe("ALPHA\n");
-      await env.toolCall("edit-undo", { path, editId: "manual-edit" }, { agent });
+      await env.toolCall("file-edit-undo", { path, editId: "manual-edit" }, { agent });
       expect(readFileSync(path, "utf8")).toBe("alpha\n");
       agent.can.write = false;
-      await expect(env.toolCall("edit", { path, edits: [{ oldText: "alpha", newText: "unsafe" }] }, { agent }))
+      await expect(env.toolCall("file-edit", { path, edits: [{ oldText: "alpha", newText: "unsafe" }] }, { agent }))
         .rejects.toThrow(/safe mode/);
       expect(readFileSync(path, "utf8")).toBe("alpha\n");
     } finally {
@@ -383,7 +383,7 @@ describe("the content path-traversal policy", () => {
     expect(findTraversal("#!/usr/bin/env bash\nls ./")).toEqual([]); // shebang exempt
     expect(findTraversal("#!/usr/bin/env bash\ncat /etc/passwd")).toHaveLength(1); // line 2 is not
     expect(findTraversal("// a comment\nconst u = \"https://x.io/y\";")).toEqual([]);
-    expect(findTraversal("see ./lib/env.js and tools/read.js")).toEqual([]);
+    expect(findTraversal("see ./lib/env.js and test/fixtures/legacy-tools/read.js")).toEqual([]);
   });
 
   test("the trip-wire stays a trip-wire: opaque shells and code shapes stay clean", () => {

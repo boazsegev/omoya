@@ -1,6 +1,6 @@
 ---
 name: programming-optimization
-description: "This skill should be used when profiling or optimizing algorithms, latency, throughput, memory use, or hot paths, or when deciding whether a performance change is justified."
+description: "This skill should be used when profiling or optimizing algorithms, latency, throughput, memory use, or hot paths, or when deciding whether a performance change is justified. Not for 1000x performance improvements, which require architecture redesign."
 ---
 
 # Optimizing Code

@@ -1,8 +1,8 @@
 import { test, expect, afterEach } from "bun:test";
 import { mkdirSync, writeFileSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import "../lib/env.js";
-import { splice, toolDescription } from "../tools/splice.js";
-import { editUndo, edit } from "../tools/edit.js";
+import { splice, toolDescription } from "./fixtures/legacy-tools/splice.js";
+import { editUndo, edit } from "./fixtures/legacy-tools/edit.js";
 
 const root = `./ai-tmp/splice-test-${process.pid}`;
 afterEach(() => rmSync(root, { recursive: true, force: true }));

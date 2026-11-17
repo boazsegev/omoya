@@ -12,7 +12,7 @@ export function worker_status(args = {}, context = {}) {
     }
   }
   if (both || args.models === true) {
-    const models = [...agent.env.models()];
+    const models = [...agent.env.models()].filter(([, { available }]) => available > 0);
     if (models.length) lines.push("Models", ...models.map(([model, { available }]) => `    ${model} (available: ${available})`));
   }
   if (both || args.commands === true) {

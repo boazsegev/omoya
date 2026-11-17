@@ -183,7 +183,7 @@ export function probe(_, {env}) { return JSON.stringify(env.settings).includes('
       } };
       return child;
     };
-    await callToolSandboxed({ env, name: "read", file: "./tools/read.js", args: { nested: { auth: "secret", keep: true } }, scope: { track() {} }, spawnImpl });
+    await callToolSandboxed({ env, name: "read", file: "./test/fixtures/legacy-tools/read.js", args: { nested: { auth: "secret", keep: true } }, scope: { track() {} }, spawnImpl });
     expect(JSON.stringify(request)).not.toContain('"auth"');
     expect(request.settings.extra.records).toEqual([{ keep: 1 }]);
     expect(env.settings.extra.auth.token).toBe("secret");

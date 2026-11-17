@@ -209,6 +209,24 @@ describe("worker actions", () => {
     expect((await worker_message({ to: ["/^(a|b)$/"], prompt: "pattern" }, context)).result).toBe("a: queued\nb: queued");
     await expect(worker_message({ to: ["/[/"], prompt: "x" }, context)).rejects.toThrow(/invalid worker pattern/);
   });
+  test("status lists only models with positive availability in explicit and default sections", () => {
+    const models = new Map([
+      ["ep/free", { available: 2 }],
+      ["ep/full", { available: 0 }],
+      ["ep/over", { available: -1 }],
+      ["ep/unlimited", { available: Infinity }],
+    ]);
+    const context = { agent: { children: [], env: { models: () => models, prompts: () => new Map() } } };
+    const expected = "Models\n    ep/free (available: 2)\n    ep/unlimited (available: Infinity)";
+    expect(worker_status({ models: true }, context)).toBe(expected);
+    expect(worker_status({}, context)).toContain(expected);
+    expect(worker_status({}, context)).not.toContain("ep/full");
+    expect(worker_status({}, context)).not.toContain("ep/over");
+    models.delete("ep/free");
+    models.delete("ep/unlimited");
+    expect(worker_status({ models: true }, context)).toBe("No workers or models.");
+    expect(worker_status({}, context)).not.toContain("Models");
+  });
   test("status emits only populated requested headings; close handles busy work", async () => {
     const { manager, context } = await setup();
     expect(worker_status({ workers: true }, context)).toBe("No workers or models.");

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdir, writeFile, rm, readFile } from "node:fs/promises";
 import "../lib/env.js";
-import { edit } from "../tools/edit.js";
+import { edit } from "./fixtures/legacy-tools/edit.js";
 import Agent from "../lib/agent.js";
 import { Sandbox } from "../lib/sandbox.js";
 import { GTUI } from "../lib/app/gtui/gtui.js";

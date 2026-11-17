@@ -56,7 +56,7 @@ describe("api-reference: the auto-detected tool catalog", () => {
     const { contract, missing } = await collectToolCatalog();
     expect(missing).toEqual([]); // the package tools are all described
     const names = contract.tools.map((t) => t.name);
-    for (const name of ["bash", "read", "write", "edit", "skill", "question", "job-schedule"]) {
+    for (const name of ["bash", "file-read", "file-write", "file-edit", "skill", "question", "job-schedule"]) {
       expect(names).toContain(name);
     }
     const bash = contract.tools.find((t) => t.name === "bash");

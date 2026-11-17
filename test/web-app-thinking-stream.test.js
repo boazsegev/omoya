@@ -152,6 +152,28 @@ describe("transcript message rollback actions", () => {
   }));
 });
 
+describe("file read tool previews", () => {
+  it("renders MIME-declared file text in collapsed cards but never guesses for failed or unrelated tools", async () => withBrowser(async () => {
+    const { renderTool, markdownSources } = await renderer();
+    const output = "[text/markdown; lines 1-2 of 2]\n# Heading\n**bold** <script>alert(1)</script>";
+    for (const name of ["read", "file-read"]) {
+      const card = renderTool({ kind: "tool", name, output, done: true, state: "ok", open: false });
+      const preview = card.querySelector(".tool-preview");
+      expect(markdownSources.get(preview.firstElementChild)).toBe("# Heading\n**bold** <script>alert(1)</script>");
+      expect(preview.firstElementChild.innerHTML).toContain("<strong>bold</strong> &lt;script&gt;alert(1)&lt;/script&gt;");
+      expect(card.querySelector(".card-head").textContent).toContain("text/markdown");
+      expect(card.querySelector(".card-head").textContent).not.toContain("lines 1-2");
+      expect(card.querySelector(".tool-body")).toBeNull();
+    }
+    for (const [name, state] of [["file-read", "error"], ["file-search", "ok"], ["bash", "ok"]]) {
+      const card = renderTool({ kind: "tool", name, output, done: true, state, open: false });
+      const preview = card.querySelector(".tool-preview");
+      expect(preview.textContent).toContain(output);
+      expect(markdownSources.has(preview.firstElementChild)).toBe(false);
+    }
+  }));
+});
+
 describe("transcript streaming invalidation", () => {
   it("keeps every unchanged bubble mounted during text and tool streaming", async () => withBrowser(async () => {
     const view = await renderer();

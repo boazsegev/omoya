@@ -1,6 +1,6 @@
 /** Mutating text writer. Saving read results lives in read.target; both share tools/write/save.js. */
-import { toolRevision } from "../lib/tool-runtime.js";
-const { saveTarget, savePayload } = await import(`./write/save.js?revision=${toolRevision()}`);
+import { toolRevision } from "../../../lib/tool-runtime.js";
+const { saveTarget, savePayload } = await import(`../../../tools/write/save.js?revision=${toolRevision()}`);
 
 /** Atomically create or overwrite a text file; the destination changes only after guarded checks pass. */
 export async function write(args = {}, context) {

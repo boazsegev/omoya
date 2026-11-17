@@ -1,12 +1,12 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
-import { toolRevision } from "../lib/tool-runtime.js";
+import { toolRevision } from "../../../lib/tool-runtime.js";
 
 const revision = toolRevision();
-const { resolveCwdPath, relativeCwdPath } = await import(`./guard/resolve.js?now=${revision}`);
-const { rejectSymlinkPath } = await import(`./guard/symlinks.js?now=${revision}`);
-const { unifiedPatch, recordEdit } = await import(`./edit/diff.js?now=${revision}`);
-const { queueEdit } = await import(`./edit/queue.js?now=${revision}`);
+const { resolveCwdPath, relativeCwdPath } = await import(`../../../tools/guard/resolve.js?now=${revision}`);
+const { rejectSymlinkPath } = await import(`../../../tools/guard/symlinks.js?now=${revision}`);
+const { unifiedPatch, recordEdit } = await import(`../../../tools/edit/diff.js?now=${revision}`);
+const { queueEdit } = await import(`../../../tools/edit/queue.js?now=${revision}`);
 
 function linesOf(text) {
   if (text === "") return [];

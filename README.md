@@ -121,7 +121,7 @@ You can add your own provider as a single module. Extension packages can add pro
 
 Built-in tools:
 
-- **Files:** `read` (read and search), `edit` (exact edits with a diff), `edit-undo` (reverse a recorded edit), `write`
+- **Files:** `file-read`, `file-list`, `file-search`, `file-write`, `file-edit` (targeted edits with a diff), `file-splice` (copy lines), `file-edit-undo` (undo/redo)
 - **Shell:** `bash`, with time limits and cancellation
 - **You:** `question` asks you something
 - **Knowledge:** `skill`, `resource`, `note-list`, `note-read`, `note-write`
@@ -138,7 +138,7 @@ You can also run any tool straight from your shell:
 
 ```sh
 om-tool --list
-om-tool read '{"path":"/absolute/path/to/README.md"}'  # direct calls resolve from /
+om-tool file-read '{"path":"/absolute/path/to/README.md"}'  # direct calls resolve from /
 om-skills core
 om-tools2bash    # generate direct shell wrappers for the tools
 ```

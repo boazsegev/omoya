@@ -1,20 +1,15 @@
-/**
- * tools/read/mime-detection.js — INTERNAL helper of the `read` tool
- * (never a tool itself: the scan is not recursive). Media-type
- * detection: the file EXTENSION map answers first (cheap, reliable for
- * known types); only an unknown extension falls back to sniffing magic
- * bytes; application/octet-stream when neither knows.
- */
+/** Lightweight MIME presentation helpers; classification belongs to the text decoder, not the filename. */
+import { detectMime } from "../../lib/context/mime.js";
 
-import Context from "../../lib/context.js";
-const { MIME_BY_EXTENSION, mimeDetect: detectContextMime } = Context;
+/** Legacy explicit byte reads retain filename-first MIME presentation. Inputs are not retained or mutated. */
+export function mimeDetect(options = {}) {
+  return detectMime(options);
+}
 
-/**
- * @param {Object} options
- * @param {string} [options.path] - file path (the extension answers first)
- * @param {Buffer|Uint8Array} [options.buffer] - bytes for magic-byte sniffing
- * @returns {string} the detected media type
- */
-export function mimeDetect({ path, buffer } = {}) {
-  return detectContextMime({ path, buffer });
+/** Text content never advertises binary media solely because of a filename extension. */
+export function textMime(path) {
+  const mime = detectMime({ path });
+  if (mime === "image/svg+xml") return "application/xml";
+  if (mime.startsWith("text/") || ["application/json", "application/x-ndjson", "application/xml", "application/yaml", "application/toml"].includes(mime)) return mime;
+  return "text/plain";
 }

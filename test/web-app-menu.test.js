@@ -24,7 +24,7 @@ function element(tag, document, contentHeight) {
   return node;
 }
 
-async function withMenu({ top = 16, bottom = 50, height = 800, contentHeight = 1500, modal = false } = {}, run) {
+async function withMenu({ top = 16, bottom = 50, height = 800, contentHeight = 1500, modal = false, items = [{ label: "First", run() {} }, { label: "Last", run() {} }] } = {}, run) {
   const keys = ["document", "window", "matchMedia", "setTimeout"];
   const previous = keys.map((key) => Object.getOwnPropertyDescriptor(globalThis, key));
   const document = { height, activeElement: null, createElement: (tag) => element(tag, document, contentHeight) };
@@ -39,7 +39,7 @@ async function withMenu({ top = 16, bottom = 50, height = 800, contentHeight = 1
     const host = modal ? element("dialog", document, contentHeight) : document.body;
     if (modal) document.body.append(host);
     const anchor = { getBoundingClientRect: () => ({ top, bottom, left: 100 }), closest: () => modal ? host : null, focus() {} };
-    openMenu(anchor, [{ label: "First", run() {} }, { label: "Last", run() {} }]);
+    openMenu(anchor, items);
     await run(host.querySelector(".popup-menu"), document, host);
   } finally {
     for (const [index, key] of keys.entries()) if (previous[index]) Object.defineProperty(globalThis, key, previous[index]); else delete globalThis[key];
@@ -51,6 +51,34 @@ function expectBounded(menu, height) {
   expect(rect.top).toBeGreaterThanOrEqual(8);
   expect(rect.bottom).toBeLessThanOrEqual(height - 8);
 }
+
+it("places the active project's check before its name without shifting inactive names", async () => {
+  await withMenu({ items: [
+    { label: "Here", current: true, checkBefore: true, run() {} },
+    { label: "Other", checkBefore: true, run() {} },
+  ] }, (menu) => {
+    const [active, other] = menu.children;
+    expect(active.className).toContain("check-before");
+    expect(active.children.map((child) => child.className)).toEqual(["menu-check", "menu-label"]);
+    expect(other.children.map((child) => child.className)).toEqual(["menu-label"]);
+    expect(css).toContain(".menu-item.check-before > .menu-check { grid-column: 1; }");
+  });
+});
+
+it("renders a non-interactive Groups heading and a muted inline count", async () => {
+  await withMenu({ items: [
+    { heading: "Groups" },
+    { label: "web", count: 2, run() {} },
+  ] }, (menu) => {
+    expect(menu.children[0].className).toBe("menu-heading");
+    expect(menu.querySelectorAll(".menu-item")).toHaveLength(1);
+    const row = menu.children[1];
+    expect(row.children.map((child) => child.className)).toEqual(["menu-label"]);
+    expect(row.children[0].children[0].className).toBe("menu-count");
+    expect(row.children[0].children[0].textContent).toBe(" (2)");
+    expect(css).toContain(".menu-count { color: var(--muted); }");
+  });
+});
 
 describe("anchored menu placement", () => {
   it("keeps a tall top-bar project menu below its anchor and inside the viewport", async () => {

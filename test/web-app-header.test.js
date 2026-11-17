@@ -21,8 +21,8 @@ test("header identifies the active project without changing the other projects",
   ];
   expect(headerPresentation({ ...base, projects, now: 1000 }).project).toBe(projects[1]);
   expect(projectChoices(projects, false)).toEqual([
-    { label: "Other", detail: "/other", current: false, url: "/p/other", path: "/other" },
-    { label: "Here", detail: "/here", current: true, url: "/p/here", path: "/here" },
+    { label: "Other", current: false, checkBefore: true, url: "/p/other", path: "/other" },
+    { label: "Here", current: true, checkBefore: true, url: "/p/here", path: "/here" },
     { separator: true },
     { label: "All projects", detail: "Show every project's agents", url: "/", view: true },
   ]);
@@ -62,6 +62,10 @@ test("project menu offers the all-projects view, each reachable group's view, an
   expect(choices.filter((c) => c.view).map((c) => [c.label, c.url])).toEqual([["All projects", "/"], ["Only here", "/here/"]]);
   expect(projectChoices(projects, false, "all").filter((c) => c.view).map((c) => c.url)).toEqual(["/group:c/", "/here/"]);
   expect(projectChoices(projects, false, "project").filter((c) => c.view).map((c) => c.url)).toEqual(["/", "/group:c/"]);
+  const projectMenu = projectChoices(projects, false, "project");
+  expect(projectMenu.filter((c) => c.heading)).toEqual([{ heading: "Groups" }]);
+  expect(projectMenu.find((c) => c.url === "/group:c/")).toEqual({ label: "c", count: 2, url: "/group:c/", view: true });
+  expect(projectChoices(projects, false, "group", "c").some((c) => c.heading)).toBe(false);
   expect(groupUrl("a b")).toBe("/group:a%20b/");
   expect(groupReachable("web", projects)).toBe(false);
 });

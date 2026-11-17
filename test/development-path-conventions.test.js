@@ -4,9 +4,9 @@ import { resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { findTraversal, findWriteTraversal, findCommandTraversal } from "../tools/guard/paths.js";
-import { write } from "../tools/write.js";
+import { write } from "./fixtures/legacy-tools/write.js";
 import { read } from "../tools/read/read.js";
-import { edit } from "../tools/edit.js";
+import { edit } from "./fixtures/legacy-tools/edit.js";
 import { bash } from "../tools/bash.js";
 
 const ROOT = `./ai-tmp/development-conventions-${process.pid}`;

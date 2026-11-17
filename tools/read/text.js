@@ -1,48 +1,29 @@
 /** Incremental text decoding and source-preserving range selection. */
 import { toolRevision } from "../../lib/tool-runtime.js";
 const revision = toolRevision();
-const { isBinary } = await import(`./binary.js?revision=${revision}`);
+const { textEncoding } = await import(`./binary.js?revision=${revision}`);
+export { textEncoding };
 const { readChunk, checkReadState, ReadBudgetError } = await import(`./fs.js?revision=${revision}`);
 const CHUNK = 64 * 1024;
 const BULK_CHUNK = 8 * 1024 * 1024;
-
-export function textEncoding(sample) {
-  if (sample[0] === 0xff && sample[1] === 0xfe) return "utf-16le";
-  if (sample[0] === 0xfe && sample[1] === 0xff) return "utf-16be";
-  let even = 0;
-  let odd = 0;
-  for (let i = 0; i + 1 < sample.length; i += 2) { if (!sample[i]) even++; if (!sample[i + 1]) odd++; }
-  const pairs = Math.floor(sample.length / 2);
-  if (pairs && odd / pairs > 0.3) return "utf-16le";
-  if (pairs && even / pairs > 0.3) return "utf-16be";
-  return "utf-8";
-}
 
 export class BinaryFileError extends Error {
   constructor() { super("File is binary; use binary: true to read or search bytes"); }
 }
 
-function binarySample(buffer, encoding) {
-  if (encoding !== "utf-8") return false;
-  // Samples may end within a valid multibyte sequence; decoder streaming ignores that suffix only.
-  try { new TextDecoder("utf-8", { fatal: true }).decode(buffer, { stream: true }); }
-  catch { return isBinary(buffer); }
-  return buffer.includes(0);
-}
-
-function positiveStop(query, characters, newlines) {
-  if (query.info) return false;
+function positiveStop(query, characters, newlines, state) {
+  if (query.info && !state.fileSelection) return false;
   if (query.lines?.to > 0 && (query.lines.from ?? 1) > 0 && newlines >= query.lines.to) return true;
   return !query.lines && query.characters?.to >= 0 && (query.characters.from ?? 0) >= 0 && characters >= query.characters.to;
 }
 
 /** Read finite decoded chunks, stopping early for positive prefix ranges; whole/end-relative reads have fileBytes cap. */
-export async function loadText(opened, query, state) {
-  const sample = await readChunk(opened.handle, 0, Math.min(CHUNK, state.budgets.fileBytes, opened.metadata.size), state);
-  const encoding = query.binary ? "latin1" : textEncoding(sample);
+export async function loadText(opened, query, state, detected = {}) {
+  const sample = detected.sample ?? await readChunk(opened.handle, 0, Math.min(CHUNK, state.budgets.fileBytes, opened.metadata.size), state);
+  const encoding = query.binary ? "latin1" : detected.encoding ?? textEncoding(sample, { complete: sample.length === opened.metadata.size });
+  if (!encoding) throw new BinaryFileError();
   const tailCount = query.lines?.last ?? (query.lines?.from < 0 && (query.lines.to === undefined || query.lines.to < 0) ? -query.lines.from : undefined);
-  if (!query.info && tailCount !== undefined && !query.search && !query.characters) return await tailText(opened, tailCount, state, encoding);
-  if (!query.binary && binarySample(sample, encoding)) throw new BinaryFileError();
+  if ((!query.info || state.fileSelection) && tailCount !== undefined && !query.search && !query.characters && sample.length < opened.metadata.size) return await tailText(opened, tailCount, state, encoding);
   const decoder = query.binary ? null : new TextDecoder(encoding, { fatal: true });
   let position = sample.length;
   let text;
@@ -50,9 +31,16 @@ export async function loadText(opened, query, state) {
   catch { throw new BinaryFileError(); }
   let newlines = query.lines ? countNewlines(text) : 0;
   let characters = query.characters ? [...text].length : 0;
-  while (position < opened.metadata.size && !positiveStop(query, characters, newlines)) {
+  let pageStart;
+  const pageStop = () => {
+    if (!state.fileSelection || query.info) return false;
+    const reached = query.lines ? query.lines.from > 0 && newlines >= query.lines.from - 1 : query.characters?.from >= 0 && characters >= query.characters.from;
+    if (reached && pageStart === undefined) pageStart = position;
+    return pageStart !== undefined && position - pageStart >= state.outputLimit;
+  };
+  while (position < opened.metadata.size && !positiveStop(query, characters, newlines, state) && !pageStop()) {
     if (position >= state.budgets.fileBytes) throw new ReadBudgetError("read fileBytes budget exhausted; narrow the selection");
-    const prefix = !query.info && (query.lines?.to > 0 || query.characters?.to >= 0);
+    const prefix = (!query.info || state.fileSelection) && (query.lines?.to > 0 || query.characters?.to >= 0);
     const length = Math.min(prefix ? CHUNK : BULK_CHUNK, opened.metadata.size - position, state.budgets.fileBytes - position);
     const buffer = await readChunk(opened.handle, position, length, state);
     if (!buffer.length) break;
@@ -69,13 +57,17 @@ export async function loadText(opened, query, state) {
     try { text += decoder.decode(); }
     catch { throw new BinaryFileError(); }
   }
+  if (!complete && state.fileSelection && query.lines && !text.endsWith("\n")) {
+    if (query.lines.from > newlines && query.lines.from <= newlines + 1) throw new ReadBudgetError("Selected line exceeds output budget; use lines: false with offset/limit");
+    if (text.includes("\n")) text = text.slice(0, text.lastIndexOf("\n") + 1);
+  }
   checkReadState(state);
   return { text, complete, encoding };
 }
 
 /** Tail reads backwards in bounded blocks, aligns UTF-16 units, then uses the normal selector. */
 async function tailText(opened, count, state, encoding) {
-  if (!count) return { text: "", complete: false, encoding };
+  if (!count) return { text: "", complete: false, encoding, tail: true };
   let position = opened.metadata.size;
   const chunks = [];
   let read = 0;
@@ -149,7 +141,7 @@ export function rangeBounds(range, length, line = false) {
 }
 
 /** Apply lines then characters, retaining original first source line. */
-export function selectText(loaded, query) {
+export function selectText(loaded, query, { location = false } = {}) {
   const { text } = loaded;
   const lines = query.lines ? sourceLines(text) : null;
   let selection = text;
@@ -170,6 +162,15 @@ export function selectText(loaded, query) {
     selection = points.slice(from, to).join("");
     descriptions.push(`${query.binary ? "bytes" : "characters"} ${from}–${to} (exclusive end)`);
   }
-  return { text: selection, lineOffset, descriptions,
+  const endRelative = loaded.tail && !loaded.complete;
+  let coordinates;
+  if (location) {
+    const unit = query.lines ? "lines" : "characters";
+    const total = loaded.complete ? (query.lines ? lines.length : countCharacters(text)) : undefined;
+    const start = query.lines ? (endRelative ? undefined : lineOffset) : rangeBounds(characterRange, countCharacters(text))[0] + 1;
+    coordinates = { unit, start, total, endRelative, offset: query.lines?.from ?? (query.lines?.last !== undefined ? -query.lines.last : undefined) };
+  }
+  return { text: selection, lineOffset: endRelative ? undefined : lineOffset, descriptions,
+    location: coordinates,
     totals: loaded.complete && query.info ? { characters: countCharacters(text), lines: lines?.length ?? (countNewlines(text) + Number(Boolean(text.length) && !text.endsWith("\n"))) } : null };
 }

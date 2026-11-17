@@ -629,7 +629,8 @@ describe("Context.list / latest (session folder overview)", () => {
     store.rename("cache-renamed");
     const renamed = await Context.listAsync({ dir: ROOT });
     expect(renamed.some((item) => item.file === oldFile || item.id === "cache-target")).toBe(false);
-    expect(renamed.find((item) => item.id === "cache-renamed")?.messages).toBe(2);
+    expect(renamed.find((item) => item.id === "cache-renamed")).toMatchObject({ name: "cache-renamed", messages: 2, preview: "before" });
+    expect(Context.list({ dir: ROOT }).find((item) => item.id === "cache-renamed")?.name).toBe("cache-renamed");
     Context.deleteById({ id: "cache-renamed", dir: ROOT });
     expect(await Context.listAsync({ dir: ROOT })).toEqual([]);
   });

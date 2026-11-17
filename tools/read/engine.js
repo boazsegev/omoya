@@ -10,7 +10,9 @@ const { matchesGlob } = await import(`./glob.js?revision=${revision}`);
 const { ancestorIgnores, loadIgnore, isIgnored, isSystemFile } = await import(`./ignore.js?revision=${revision}`);
 const { loadText, selectText, sourceLines, rangeBounds, BinaryFileError } = await import(`./text.js?revision=${revision}`);
 const { matchSearch, closeSearch } = await import(`./search.js?revision=${revision}`);
-const { mimeDetect } = await import(`./mime-detection.js?revision=${revision}`);
+const { mimeDetect, textMime } = await import(`./mime-detection.js?revision=${revision}`);
+const { textEncoding } = await import(`./binary.js?revision=${revision}`);
+const { escapedPath } = await import(`./util.js?revision=${revision}`);
 
 function accepts(path, query) {
   return (!query.glob.length || query.glob.some((glob) => matchesGlob(path, glob))) && !query.exclude.some((glob) => matchesGlob(path, glob));
@@ -69,10 +71,28 @@ function rootHint(state, path) {
 }
 
 /** Normalize and execute within finite host budgets. Result payload and completeness/status are separate. */
-export async function executeReadQuery(args, context, { artifact = false } = {}) {
+export async function executeReadQuery(args, context, { artifact = false, rowPagination = false } = {}) {
   const state = createReadState(context, artifact);
+  state.rowPagination = rowPagination;
+  return await runQuery(normalizeReadQuery(args, { artifact }), state);
+}
+
+/**
+ * Inspect a file through one guarded open: classify bytes, select content, return known coordinates and stat facts.
+ * @param {{path: string, offset?: number, limit?: number, lines?: boolean, info?: boolean}} args Normalized file-read input; not retained or mutated.
+ * @param {object} context Read scope, cancellation and finite host budgets.
+ * @returns {Promise<object>} Shared read result; unknown totals/absolute tail positions stay undefined.
+ * @throws {Error} For invalid paths, folders, zero offsets, or lines:true on binary content. Safe to retry queries.
+ */
+export async function executeFileReadQuery(args, context) {
+  const state = createReadState(context);
+  state.fileSelection = args;
+  return await runQuery(normalizeReadQuery({ path: args.path, info: args.info }), state);
+}
+
+async function runQuery(query, state) {
   try {
-    try { return await executeQuery(normalizeReadQuery(args, { artifact }), state); }
+    try { return await executeQuery(query, state); }
     finally { await closeSearch(state); }
   } catch (error) { throw readError(error, state); }
 }
@@ -85,7 +105,7 @@ async function executeQuery(query, state) {
   catch (error) {
     if (error.code !== "ENOENT") throw error;
     const safe = readError(error, state);
-    safe.message = `ENOENT: no such file or directory, '${query.path}'${rootHint(state, ".") ? ` ${rootHint(state, ".")}` : ""}`;
+    safe.message = `ENOENT: no such file or directory, '${escapedPath(query.path)}'${rootHint(state, ".") ? ` ${rootHint(state, ".")}` : ""}`;
     safe.stack = `Error: ${safe.message}`;
     throw safe;
   }
@@ -93,6 +113,7 @@ async function executeQuery(query, state) {
     records: [], payload: "", binary: false, complete: true, selectionComplete: true, status: [], skips: skipped(),
     selected: 0, returned: 0, scannedBytes: 0, totals: null, matchingFiles: [], hint: rootHint(state, query.path) };
   state.root = inspected.abs;
+  if (result.kind === "folder" && state.fileSelection) throw new Error("Use file-list for folders");
   if (result.kind === "folder") validateFolder(query);
   if (!query.info && result.kind === "folder" && query.limit === 0) return { ...result, outputLimit: state.outputLimit };
   try {
@@ -122,32 +143,79 @@ async function fileQuery(result, state) {
   const opened = await openReadFile(result.source, state);
   try {
     result.metadata = opened.metadata;
+    let detected;
+    if (state.fileSelection) {
+      detected = await fileSelectionPrepare(result, opened, state);
+      if (query.binary) return await byteQuery(result, opened, state, detected.sample);
+    }
     if (query.binary && !query.search) return await byteQuery(result, opened, state);
-    const loaded = await loadText(opened, query, state);
+    result.mime = textMime(result.source);
+    let loaded;
+    try { loaded = await loadText(opened, query, state, detected); }
+    catch (error) {
+      if (!(error instanceof BinaryFileError) || !state.fileSelection) throw error;
+      detected = await fileSelectionPrepare(result, opened, state, { sample: detected.sample, encoding: null });
+      return await byteQuery(result, opened, state, detected.sample);
+    }
     const selection = query.search && !query.info && !query.lines && !query.characters && !query.bytes
-      ? { text: loaded.text, lineOffset: 1 } : selectText(loaded, query);
+      ? { text: loaded.text, lineOffset: 1 } : selectText(loaded, query, { location: Boolean(state.fileSelection) });
     result.totals = selection.totals;
     result.descriptions = selection.descriptions;
-    result.mime = mimeDetect({ path: result.source });
+    result.location = selection.location;
+    result.sourceComplete = loaded.complete;
+    result.encoding = loaded.encoding;
     if (query.search) await searchFile(result, { path: query.path, ...selection }, state);
     else result.payload = selection.text;
   } finally { await opened.handle.close(); }
 }
 
-async function byteQuery(result, opened, state) {
+async function fileSelectionPrepare(result, opened, state, detected) {
+  const args = state.fileSelection;
+  const offset = args.offset ?? 1;
+  if (!Number.isSafeInteger(offset) || offset === 0) throw new Error("offset starts at 1; negative counts from the end");
+  const sample = detected?.sample ?? await readChunk(opened.handle, 0, Math.min(65536, state.budgets.fileBytes, opened.metadata.size), state);
+  const encoding = detected ? detected.encoding : textEncoding(sample, { complete: sample.length === opened.metadata.size });
+  result.classification = encoding ? "text" : "binary";
+  result.mime = encoding ? textMime(result.source) : mimeDetect({ buffer: sample });
+  if (!encoding && args.lines === true) throw new Error("Binary files require lines: false");
+  const lines = args.lines ?? Boolean(encoding);
+  const { query } = result;
+  if (!encoding) {
+    const start = Math.max(0, Math.min(opened.metadata.size, offset < 0 ? opened.metadata.size + offset : offset - 1));
+    query.binary = true;
+    query.lines = undefined;
+    query.characters = undefined;
+    query.base64 = args.offset !== undefined || args.limit !== undefined;
+    query.bytes = { from: start, to: Math.min(opened.metadata.size, start + (args.limit ?? opened.metadata.size)) };
+  } else if (lines) {
+    const limit = args.limit ?? (!args.info && offset > 0 ? state.outputLimit : undefined);
+    const to = limit === undefined ? undefined : offset + limit - 1;
+    query.lines = { from: offset, ...(to !== undefined && (offset > 0 || to < 0) ? { to } : {}) };
+  } else {
+    const start = offset > 0 ? offset - 1 : offset;
+    const limit = args.limit ?? (!args.info && offset > 0 ? state.outputLimit : undefined);
+    const to = limit === undefined ? undefined : start + limit;
+    query.characters = { from: start, ...(to !== undefined && (offset > 0 || to < 0) ? { to } : {}) };
+  }
+  return { sample, encoding };
+}
+
+async function byteQuery(result, opened, state, sample) {
   const [from, to] = rangeBounds(result.query.bytes, opened.metadata.size);
   result.descriptions = [`bytes ${from}–${to} (exclusive end) of ${opened.metadata.size}`];
-  result.mime = mimeDetect({ path: result.source });
+  result.location = { unit: "bytes", start: from + 1, count: to - from, total: opened.metadata.size };
+  result.mime = sample ? mimeDetect({ buffer: sample }) : mimeDetect({ path: result.source });
   result.byteCount = to - from;
   if (result.query.info) return;
-  const prefix = result.mime === "application/octet-stream" && from === 0
+  const prefix = !sample && result.mime === "application/octet-stream" && from === 0
     ? await readChunk(opened.handle, from, Math.min(16, to - from, state.outputLimit), state) : Buffer.alloc(0);
-  result.mime = mimeDetect({ path: result.source, buffer: prefix });
+  if (!sample) result.mime = mimeDetect({ path: result.source, buffer: prefix });
   const count = binaryReadCount(result, opened.metadata.size, state, from, to);
   if (count === null) return;
-  const rest = await readChunk(opened.handle, from + prefix.length, count - prefix.length, state);
-  result.payload = prefix.length ? Buffer.concat([prefix, rest]) : rest;
-  result.mime = mimeDetect({ path: result.source, buffer: result.payload });
+  const cached = sample ? sample.subarray(from, Math.min(to, from + count)) : prefix;
+  const rest = await readChunk(opened.handle, from + cached.length, count - cached.length, state);
+  result.payload = cached.length ? Buffer.concat([cached, rest]) : rest;
+  if (!sample) result.mime = mimeDetect({ path: result.source, buffer: result.payload });
   result.binary = true;
 }
 
@@ -178,7 +246,9 @@ async function folderQuery(result, state) {
   for await (const entry of walk(result.source, query, state, result.skips, ignores)) {
     if (query.search) {
       await folderSearchFile(result, entry, state);
-      if (!query.info && (!result.selectionComplete || result.selected > query.offset + query.limit)) { result.complete = false; break; }
+      if (state.rowPagination && !query.info) {
+        if (result.pageFull || result.outputFull) break;
+      } else if (!query.info && (!result.selectionComplete || result.selected > query.offset + query.limit)) { result.complete = false; break; }
     } else {
       const index = result.selected++;
       if (index >= query.offset && result.returned < query.limit) {
@@ -210,8 +280,12 @@ async function folderSearchFile(result, entry, state) {
 function excerpt(text, position = 0) {
   const max = 2048;
   if (text.length <= max) return { text, omitted: false };
-  const from = Math.max(0, Math.min(position - max / 2, text.length - max));
-  return { text: `${from ? "..." : ""}${text.slice(from, from + max)}${from + max < text.length ? "..." : ""}`, omitted: true };
+  let from = Math.max(0, Math.min(position - max / 2, text.length - max));
+  // Match positions use UTF-16 offsets; keep that bounded window without splitting a code point.
+  if (from > 0 && /[\uD800-\uDBFF]/.test(text[from - 1]) && /[\uDC00-\uDFFF]/.test(text[from])) from--;
+  let to = from + max;
+  if (/[\uD800-\uDBFF]/.test(text[to - 1]) && /[\uDC00-\uDFFF]/.test(text[to])) to--;
+  return { text: `${from ? "..." : ""}${text.slice(from, to)}${to < text.length ? "..." : ""}`, omitted: true };
 }
 
 function addRecord(result, record, state) {
@@ -245,7 +319,7 @@ async function searchFile(result, selection, state) {
     if (fileIndex >= query.offset && result.matchingFiles.length < query.limit && addRecord(result, record, state)) result.matchingFiles.push(record);
   }
   if (query.info) return;
-  const chosen = indexes.filter((_, index) => base + index >= query.offset && base + index < query.offset + query.limit);
+  const chosen = state.rowPagination ? indexes : indexes.filter((_, index) => base + index >= query.offset && base + index < query.offset + query.limit);
   const print = new Map();
   for (const index of chosen) {
     for (let i = Math.max(0, index - query.search.before); i <= Math.min(lineCount - 1, index + query.search.after); i++) {
@@ -255,12 +329,24 @@ async function searchFile(result, selection, state) {
   }
   const positions = new Map(matched.positions);
   for (const [index, context] of [...print].sort((a, b) => a[0] - b[0])) {
+    if (state.rowPagination) {
+      const row = result.rowCount ?? 0;
+      result.rowCount = row + 1;
+      if (row < query.offset) continue;
+      if (result.records.length >= query.limit) {
+        result.pageFull = true;
+        break;
+      }
+    }
     const shown = query.annotate && !state.artifact ? excerpt(lines[index], positions.get(index)) : { text: lines[index], omitted: false };
     if (shown.omitted) {
       result.selectionComplete = false;
       if (!result.status.includes("long lines excerpted; narrow the query or use annotate:false")) result.status.push("long lines excerpted; narrow the query or use annotate:false");
     }
-    if (!addRecord(result, { path: selection.path, line: selection.lineOffset + index, text: shown.text, context }, state)) break;
+    if (!addRecord(result, { path: selection.path, line: selection.lineOffset + index, text: shown.text, context, excerpt: shown.omitted }, state)) {
+      if (state.rowPagination) result.outputFull = true;
+      break;
+    }
   }
-  if (result.kind === "file" && base + indexes.length > query.offset + query.limit) result.status.push("selection limit reached");
+  if (!state.rowPagination && result.kind === "file" && base + indexes.length > query.offset + query.limit) result.status.push("selection limit reached");
 }

@@ -189,7 +189,8 @@ kbd { display: inline-block; min-width: 1.4em; padding: 0 .35em; border: 1px sol
 .recent-row:hover .row-action, .recent-row:focus-within .row-action { opacity: 1; }
 .recent-item { flex: 1; min-width: 0; display: grid; gap: .05rem; padding: .4rem .55rem; border: 0; border-radius: var(--radius-s); background: none; text-align: left; }
 .recent-title { font-size: .85rem; }
-.recent-meta { color: var(--muted); font-size: .7rem; }
+.recent-meta, .recent-preview { color: var(--muted); font-size: .7rem; }
+.recent-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-footer { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem; padding: .5rem .6rem .7rem; border-top: 1px solid var(--line); }
 .sidebar-link { display: flex; align-items: center; gap: .45rem; min-height: 2.1rem; padding: 0 .5rem; border: 0; border-radius: var(--radius-s); background: none; color: var(--muted); font-size: .82rem; }
 .sidebar-link:hover { background: var(--raise-2); color: var(--fg); }
@@ -492,11 +493,16 @@ dialog.picker .panel-body { padding: 0; gap: 0; display: flex; flex-direction: c
 .menu-item { width: 100%; display: grid; grid-template-columns: 1fr auto; column-gap: .5rem; padding: .4rem .6rem; border: 0; border-radius: 7px; background: none; text-align: left; }
 .menu-item:hover, .menu-item:focus-visible { background: var(--menu-selected-bg, var(--accent-soft)); color: var(--menu-selected-fg, inherit); outline: 0; }
 .menu-label { font-size: .88rem; }
+.menu-heading { padding: .4rem .6rem .2rem; color: var(--muted); font-size: .74rem; font-weight: 600; }
+.menu-count { color: var(--muted); }
 .menu-row { display: flex; align-items: center; gap: .15rem; }
 .menu-row > .menu-item { flex: 1; min-width: 0; }
 .menu-actions { display: flex; gap: .1rem; }
 .menu-detail { grid-column: 1; color: var(--muted); font-size: .74rem; }
 .menu-check { grid-row: 1 / span 2; grid-column: 2; align-self: center; color: var(--accent); }
+.menu-item.check-before { grid-template-columns: auto 1fr; }
+.menu-item.check-before > .menu-check { grid-column: 1; }
+.menu-item.check-before > .menu-label, .menu-item.check-before > .menu-detail { grid-column: 2; }
 
 /* settings */
 .settings-section { display: grid; gap: .5rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
@@ -710,3 +716,12 @@ dialog.panel.context-viewer { height: min(85vh, 48rem); height: min(85dvh, 48rem
 .sidebar-modes .sidebar-link { flex: 1; justify-content: center; min-height: 32px; border-radius: .45rem; }
 .sidebar-modes [aria-pressed="true"] { color: var(--fg); background: var(--surface); font-weight: 600; box-shadow: 0 1px 3px #00000010; }
 .markdown-file-preview { max-width: 70rem; margin: auto; padding: 2rem; overflow-wrap: anywhere; }
+.file-html-preview { width: 100%; min-height: 75vh; border: 1px solid var(--line); background: white; }
+/* Shared TUI token roles, also covering Highlight.js's richer token vocabulary. */
+.markdown-file-preview .hljs-keyword, .markdown-file-preview .hljs-selector-tag,
+.markdown-file-preview .hljs-built_in, .markdown-file-preview .hljs-type { color: var(--accent); }
+.markdown-file-preview .hljs-comment, .markdown-file-preview .hljs-meta { color: var(--muted); }
+.markdown-file-preview .hljs-string, .markdown-file-preview .hljs-regexp,
+.markdown-file-preview .hljs-attr, .markdown-file-preview .hljs-selector-class { color: var(--em, var(--accent)); }
+.markdown-file-preview .hljs-number, .markdown-file-preview .hljs-literal,
+.markdown-file-preview .hljs-title, .markdown-file-preview .hljs-variable { color: var(--strong, var(--fg)); }

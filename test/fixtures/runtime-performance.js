@@ -155,7 +155,7 @@ const cases = {
     const env = { cwd: ".", folders: [], settings: { data: Array.from({ length: 10000 }, (_, index) => ({ index })) } };
     let spawns = 0;
     const closing = new Promise((resolve) => setImmediate(() => { void scope.close({ cancel: true }); resolve(); }));
-    const verdict = await callToolSandboxed({ env, scope, name: "read", file: "tools/read.js", args: {}, spawnImpl() { spawns++; throw new Error("must not spawn"); } });
+    const verdict = await callToolSandboxed({ env, scope, name: "file-read", file: "tools/file.js", args: {}, spawnImpl() { spawns++; throw new Error("must not spawn"); } });
     await closing;
     expect(scope.closed).toBe(true);
     expect(spawns).toBe(0);

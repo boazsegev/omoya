@@ -29,7 +29,7 @@ describe("the tool CLI wrapper", () => {
   test("no args (or --list): the tool catalog, one 'name — description' line each", async () => {
     const { stdout, exit } = await run([]);
     expect(exit).toBe(0);
-    expect(stdout).toContain("- read — ");
+    expect(stdout).toContain("- file-read — ");
     expect(stdout).toContain("- skill — ");
     const { stdout: viaFlag } = await run(["--list"]);
     expect(viaFlag).toBe(stdout);
@@ -102,7 +102,7 @@ export function toolDescription() {
   });
 
   test("a JSON OBJECT passes through as-is: read '{\"path\":...}'", async () => {
-    const { stdout, exit } = await run(["read", JSON.stringify({ path: `${process.cwd()}/README.md` })]);
+    const { stdout, exit } = await run(["file-read", JSON.stringify({ path: `${process.cwd()}/README.md` })]);
     expect(exit).toBe(0);
     expect(stdout).toContain("A transparent agent harness");
   });
@@ -111,10 +111,10 @@ export function toolDescription() {
     const folder = mkdtempSync("./ai-tmp/ai-tool-from-");
     const source = mkdtempSync("./ai-tmp/ai-tool-source-");
     writeFileSync(`${source}/source.txt`, "outside launch folder\n");
-    const result = await run(["read", JSON.stringify({ path: `${process.cwd()}/${source}/source.txt`, annotate: false })], { cwd: folder });
+    const result = await run(["file-read", JSON.stringify({ path: `${process.cwd()}/${source}/source.txt` })], { cwd: folder });
     expect(result.exit).toBe(0);
-    expect(result.stdout.trim()).toBe("outside launch folder");
-    const confined = await run(["read", JSON.stringify({ path: `${process.cwd()}/${source}/source.txt` })], {
+    expect(result.stdout.trim()).toContain("outside launch folder");
+    const confined = await run(["file-read", JSON.stringify({ path: `${process.cwd()}/${source}/source.txt` })], {
       cwd: folder, env: { [NAMES.toolWorkerEnv]: "1", [NAMES.toolRootEnv]: `${process.cwd()}/${folder}` },
     });
     expect(confined.exit).toBe(2);
@@ -125,10 +125,10 @@ export function toolDescription() {
     const array = await run(["skill", "core"]);
     expect(array.exit).toBe(0);
     expect(array.stdout.trim()).not.toBe("");
-    const spaced = await run(["read", "path:", `${process.cwd()}/README.md`]);
+    const spaced = await run(["file-read", "path:", `${process.cwd()}/README.md`]);
     expect(spaced.exit).toBe(0);
     expect(spaced.stdout).toContain("A transparent agent harness");
-    const joined = await run(["read", `path:${process.cwd()}/README.md`]);
+    const joined = await run(["file-read", `path:${process.cwd()}/README.md`]);
     expect(joined.exit).toBe(0);
     expect(joined.stdout).toContain("A transparent agent harness");
   });
@@ -184,20 +184,20 @@ export function toolDescription() {
     expect(defaultRoot.stdout).toContain("example.js");
   });
 
-  test("nested read queries and read.target execute through the real CLI", async () => {
+  test("file ranges and whole writes execute through the real CLI", async () => {
     const root = mkdtempSync("./ai-tmp/read-query-cli-");
     writeFileSync(`${root}/source.txt`, "one\nTODO\nthree");
-    const query = { path: `${process.cwd()}/${root}/source.txt`, lines: { from: -2 }, annotate: false };
-    const selected = await run(["read", JSON.stringify(query)]);
+    const query = { path: `${process.cwd()}/${root}/source.txt`, offset: -2 };
+    const selected = await run(["file-read", JSON.stringify(query)]);
     expect(selected.exit).toBe(0);
-    expect(selected.stdout.trim()).toBe("TODO\nthree");
-    const saved = await run(["read", JSON.stringify({ ...query, annotate: true, target: `${process.cwd()}/${root}/out.txt` })]);
+    expect(selected.stdout.trim()).toContain("TODO\nthree");
+    const saved = await run(["file-write", JSON.stringify({ path: `${process.cwd()}/${root}/out.txt`, content: "TODO\nthree" })]);
     expect(saved.exit).toBe(0);
     expect(readFileSync(`${root}/out.txt`, "utf8")).toBe("TODO\nthree");
   });
 
   test("a tool call that throws is exit 2, never a stack trace", async () => {
-    const { stderr, exit } = await run(["write", '{"path":"x.txt"}']); // missing required "content"
+    const { stderr, exit } = await run(["file-write", '{"path":"x.txt"}']); // missing required "content"
     expect(exit).toBe(2);
     expect(stderr).toContain("write failed:");
   });

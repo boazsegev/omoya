@@ -32,10 +32,19 @@ test("agent project headings add with that project's last model without opening 
   const saved = { projects: state.projects, sessions: state.sessions, scope: state.scope };
   state.scope = "all";
   state.projects = [{ name: "Alpha", path: "/alpha", lastModel: "one/model" }, { name: "Beta", path: "/beta", lastModel: "two/model" }];
-  state.sessions = { agents: [{ id: "a", project: "/alpha" }, { id: "b", project: "/beta" }], recent: [{ id: "s", project: "/alpha" }] };
+  state.sessions = { agents: [{ id: "a", project: "/alpha" }, { id: "b", project: "/beta" }], recent: [{ id: "s", project: "/alpha", name: "Release planning", preview: "Review the checklist", messages: 3 }, { id: "unnamed", project: "/alpha", preview: "An unnamed conversation" }, { id: "empty", project: "/beta" }] };
   mount(null, { emit: (type, payload) => messages.push({ type, payload }) });
   try {
     updateSidebar();
+    const sessions = lists.querySelectorAll(".recent-item");
+    expect(sessions[0].children.map((child) => child.textContent)).toEqual([
+      "Release planning", expect.stringContaining("3 msg"), "Review the checklist",
+    ]);
+    expect(sessions[0].children.map((child) => child.className)).toEqual(["recent-title", "recent-meta", "recent-preview"]);
+    expect(sessions[1].children[0].textContent).toBe("An unnamed conversation");
+    expect(sessions[1].children).toHaveLength(2);
+    expect(sessions[2].children[0].textContent).toBe("empty");
+    expect(sessions[2].children).toHaveLength(2);
     const buttons = lists.querySelectorAll(".project-agent-add");
     expect(buttons).toHaveLength(2);
     for (let i = 0; i < buttons.length; i++) {

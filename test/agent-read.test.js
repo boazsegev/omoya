@@ -5,7 +5,7 @@ import { read, readDescription, readSettingsSchema } from "../tools/read/read.js
 import { executeReadQuery } from "../tools/read/engine.js";
 import { serializeReadResult } from "../tools/read/serialize.js";
 import { normalizeReadQuery, readQuerySchema } from "../tools/read/query.js";
-import { write, toolDescription } from "../tools/write.js";
+import { write, toolDescription } from "./fixtures/legacy-tools/write.js";
 import { Env } from "../lib/env.js";
 import { toolsLoad } from "./env-internals.js";
 import { Agent } from "../lib/agent.js";
@@ -228,20 +228,20 @@ describe("read guarded auxiliary access and bounded execution", () => {
 });
 
 describe("read.target shared payload and atomic failure guarantees", () => {
-  test("Agent runs read as safe and read.target as a mutating sequential barrier", async () => {
+  test("Agent writes then reads through published file tools", async () => {
     setup({ "a.txt": "hello" });
     const env = await Env.open(ROOT, { settings: { providers: { p: { provider: "test", url: "test://script" } } }, init: { providers: false, tools: false, detect: false, models: false } });
     await toolsLoad(env);
     const io = scriptedIO([
-      [...TOOLCALL(0, "save", "read", { path: "a.txt", annotate: true, target: "out.txt" }),
-        ...TOOLCALL(1, "readback", "read", { path: "out.txt", annotate: false }), { type: "done" }],
+      [...TOOLCALL(0, "save", "file-write", { path: "out.txt", content: "hello" }),
+        ...TOOLCALL(1, "readback", "file-read", { path: "out.txt" }), { type: "done" }],
       [...TEXT(0, "done"), { type: "done" }],
     ]);
     const agent = await Agent.create({ env, model: "p/m", context: [USER("save and read")], createIO: () => io });
     try {
       expect((await agent.run()).type).toBe("done");
       const result = agent.context.messages().find((message) => message.callId === "readback");
-      expect(result.content[0].text).toBe("hello");
+      expect(result.content[0].text).toContain("hello");
       expect(readFileSync(join(ROOT, "out.txt"), "utf8")).toBe("hello");
     } finally { agent.close(); await env.close(); }
   });
@@ -333,14 +333,13 @@ describe("read.target shared payload and atomic failure guarantees", () => {
     try {
       await toolsLoad(env);
       const tools = await env.tools(true);
-      expect(tools.has("read")).toBe(true); expect(tools.has("write")).toBe(false);
-      // Scanned tools keep their readOnly classifier (read.target and resource target serialize).
-      expect(tools.get("read").readOnly({ path: "a", target: "b" })).toBe(false);
+      expect(tools.has("file-read")).toBe(true); expect(tools.has("file-write")).toBe(false);
+      for (const name of ["read", "write", "edit", "splice", "edit-undo"]) expect(tools.has(name)).toBe(false);
       expect(tools.get("resource").readOnly({ name: "a", target: "b" })).toBe(false);
       const ctx = { env };
-      expect(await env.toolCall("read", { path: "a.txt", annotate: false }, ctx)).toBe("hello");
-      await env.toolCall("read", { path: "a.txt", target: "out.txt" }, ctx);
-      await expect(env.toolCall("read", { path: "a.txt", target: "safe.txt" }, { env, safe: true })).rejects.toThrow(/safe mode/);
+      expect(JSON.stringify(await env.toolCall("file-read", { path: "a.txt" }, ctx))).toContain("hello");
+      await env.toolCall("file-write", { path: "out.txt", content: "hello" }, ctx);
+      await expect(env.toolCall("file-write", { path: "safe.txt", content: "hello" }, { env, safe: true })).rejects.toThrow(/safe mode/);
       expect(readFileSync(join(ROOT, "out.txt"), "utf8")).toBe("hello");
     } finally { await env.close(); }
   });
