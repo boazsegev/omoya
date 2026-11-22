@@ -24,7 +24,7 @@ const callMcp = ({ server, tool, arguments: args }, context) => mcp({ action: "c
 /** An env with the fixture server configured; the tool context it yields. */
 async function fixtureContext(settings = {}) {
   const dir = mkdtempSync("./ai-tmp/mcp-");
-  const env = await Env.open(dir, { dir, settingsDir: dir, settings: { mcp: { fixture: { command: process.execPath, args: [SERVER] } }, ...settings } });
+  const env = await Env.open(dir, { dir, settingsDir: dir, settings: { mcp: { fixture: { command: process.execPath, args: [SERVER], env: { MCP_TEST_SCOPE: dir } } }, ...settings } });
   return { env, context: { env } };
 }
 
@@ -68,6 +68,26 @@ describe("package startup after the MCP API migration", () => {
 });
 
 describe("the mcp tool", () => {
+  test("publishes explicit open argument maps for generic and server tools", async () => {
+    const { env } = await fixtureContext();
+    try {
+      const tools = await env.tools();
+      for (const name of ["mcp", "mcp-fixture"]) {
+        const schema = tools.get(name).schema.inputSchema;
+        expect(schema.additionalProperties).toBe(false);
+        expect(schema.properties.arguments.properties).toEqual({});
+        expect(schema.properties.arguments.additionalProperties).toBe(true);
+      }
+    } finally { await env.close(); }
+  });
+
+  test("discovery publishes the complete remote input schema", async () => {
+    const { env, context } = await fixtureContext();
+    try {
+      const out = await mcp({ action: "tools", server: "fixture" }, context);
+      expect(out).toContain(JSON.stringify({ type: "object", properties: { a: { type: "number" }, b: { type: "number" } } }));
+    } finally { await env.close(); }
+  });
   test("servers lists the configured servers with their connection state", async () => {
     const { context } = await fixtureContext();
     const before = await mcp({ action: "servers" }, context);
@@ -98,7 +118,9 @@ describe("the mcp tool", () => {
   test("an isError result surfaces as a tool error; unknown names are ordinary errors", async () => {
     const { context } = await fixtureContext();
     await expect(mcp({ action: "call", server: "fixture", tool: "fail" }, context))
-      .rejects.toThrow(/^Fix the remote tool arguments/);
+      .rejects.toThrow("MCP tool failed: the fixture failed on purpose");
+    await expect(context.env.toolCall("mcp-fixture", { tool: "fail" }, context))
+      .rejects.toThrow("MCP tool failed: the fixture failed on purpose");
     try {
       await callMcp({ server: "fixture", tool: "fail" }, context);
       throw new Error("expected callMcp failure");
@@ -342,10 +364,10 @@ describe("MCP dual-era transports", () => {
     process.env[name] = "secret-header-value";
     const env = await Env.open(mkdtempSync("./ai-tmp/env-case-"), { dir, settingsDir: dir, settings: { env: { [name]: true }, mcp: { remote: { url: fixture.url, headers: { Authorization: `Bearer ${"${" + name + "}"}` } } } } });
     try {
-      expect(await mcp({ action: "call", server: "remote", tool: "echo", arguments: { text: " 世界 " } }, { env })).toBe(" 世界 ");
+      expect(await mcp({ action: "call", server: "remote", tool: "echo", arguments: { text: " 㐀㐁 " } }, { env })).toBe(" 㐀㐁 ");
       const request = fixture.seen.find((item) => item.method === "tools/call");
       expect(request.headers.authorization).toBe("Bearer secret-header-value");
-      expect(request.headers["mcp-param-text"]).toBe(`=?base64?${Buffer.from(" 世界 ").toString("base64")}?=`);
+      expect(request.headers["mcp-param-text"]).toBe(`=?base64?${Buffer.from(" 㐀㐁 ").toString("base64")}?=`);
       expect(await mcp({ action: "servers" }, { env })).not.toContain("secret-header-value");
     } finally { await env.close(); fixture.stop(); delete process.env[name]; }
   });

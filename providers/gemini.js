@@ -22,11 +22,15 @@ function headers(auth, settings = {}) {
 function baseUrl(url) { return String(url ?? API_URL).replace(/\/+$/, ""); }
 function modelName(aiio) { return aiio.model.slice(aiio.model.indexOf("/") + 1); }
 
+function supportsMime(mime) {
+  return /^(image\/|audio\/|video\/|application\/pdf$|text\/csv$)/.test(mime);
+}
+
 function contentOf(block) {
   if (block.type === ContentType.Text) return { type: "text", text: block.text };
   if (block.type !== ContentType.Image && block.type !== ContentType.Binary) throw new Error(`Gemini: unsupported input block ${block.type}`);
   const mime = mimetypeOf(block);
-  if (!mime || !/^(image\/|audio\/|video\/|application\/pdf$|text\/csv$)/.test(mime)) throw new Error(`Gemini: unsupported media type ${mime ?? "unknown"}`);
+  if (!mime || !supportsMime(mime)) throw new Error(`Gemini: unsupported media type ${mime ?? "unknown"}`);
   const type = mime.startsWith("image/") ? "image" : mime.startsWith("audio/") ? "audio" : mime.startsWith("video/") ? "video" : "document";
   return { type, mime_type: mime, data: block.content };
 }
@@ -221,7 +225,7 @@ function msg2events(frame, state = {}, aiio) {
 
 /** Native Gemini Interactions API provider. Configured URL is an API root. */
 export default class GeminiProvider {
-  static provider = { label: "Gemini", capabilities: { tools: true, streaming: true, thinking: ["minimal", "low", "medium", "high"] } };
+  static provider = { label: "Gemini", capabilities: { files: ({ mime }) => supportsMime(mime), tools: true, streaming: true, thinking: ["minimal", "low", "medium", "high"] } };
   static get knownEndpoints() {
     const endpoints = [{ name: "gemini", label: "Google Gemini API", url: API_URL }];
     const clientId = process.env.GOOGLE_GEMINI_OAUTH_CLIENT_ID;

@@ -172,7 +172,65 @@ describe("dispatch-owned cancellation", () => {
     } finally { pids.forEach(killGroup); await agent.cancel(); await run; agent.close(); }
   }, 10000);
 
-  for (const phase of ["initialize", "tools/list", "tools/call"]) {
+  test("cancel detaches an initialize waiter without interrupting another environment's shared handshake", async () => {
+    const server = `cancel-initialize-${process.pid}`;
+    const settings = { mcp: { [server]: { command: process.execPath,
+      args: [resolve("./test/fixtures/mcp-cancel-server.js"), "initialize"], safe: true } } };
+    const env = await testEnv(settings);
+    const otherEnv = await testEnv(settings);
+    await toolsLoad(env, { dirs: ["./tools"] });
+    await toolsLoad(otherEnv, { dirs: ["./tools"] });
+    const ready = deferred();
+    const cancellations = [];
+    let conn;
+    const { agent } = await createAgent(env, TOOLCALL(0, "c1", "mcp", { action: "tools", server }));
+    const run = agent.run();
+    try {
+      for (let attempt = 0; attempt < 100 && !conn; attempt++) {
+        conn = env._mcpServers.entries.get(server)?.client?.transport;
+        if (!conn) await Bun.sleep(5);
+      }
+      expect(conn).toBeDefined();
+      conn.child.stderr.on("data", (chunk) => {
+        if (String(chunk).includes("pending:")) ready.resolve();
+        if (String(chunk).includes("cancelled:")) cancellations.push(String(chunk));
+      });
+      await bounded(ready.promise, 3000);
+      const entry = env._mcpServers.entries.get(server);
+      const handshake = entry.pending;
+      let otherSettled = false;
+      const other = otherEnv.toolCall("mcp", { action: "tools", server });
+      void other.then(() => { otherSettled = true; }, () => { otherSettled = true; });
+      expect(otherEnv._mcpServers.entries.get(server)).toBe(entry);
+
+      await bounded(agent.cancel());
+      expect(await bounded(run)).toMatchObject({ kind: "cancelled" });
+      expect(agent._activeTools.size).toBe(0);
+      expect(otherSettled).toBe(false);
+      expect(entry.pending).toBe(handshake);
+      expect(entry.state).toBe("connecting");
+      expect(conn.pending.size).toBe(1);
+      expect(cancellations).toEqual([]);
+      expect(conn.closed).toBe(false);
+      expect(isAlive(conn.child.pid)).toBe(true);
+
+      // Only the fixture releases initialization; cancelling either caller must not do so.
+      await conn.notify({ jsonrpc: "2.0", method: "test/complete-initialize" });
+      expect(await bounded(other)).toContain(`${server} (0 tools)`);
+      expect(entry.state).toBe("connected");
+      expect(entry.client.transport).toBe(conn);
+      expect(conn.pending.size).toBe(0);
+      expect(cancellations).toEqual([]);
+      expect(await otherEnv.toolCall("mcp", { action: "call", server, tool: "echo", arguments: { text: "alive" } })).toBe("alive");
+    } finally {
+      await agent.cancel();
+      await run;
+      await agent.close();
+      await Promise.all([env.close(), otherEnv.close()]);
+    }
+  }, 10000);
+
+  for (const phase of ["tools/list", "tools/call"]) {
     test(`cancel only the pending MCP RPC during ${phase}`, async () => {
       const server = `cancel-${phase}`;
       const env = await testEnv({ mcp: { [server]: { command: process.execPath,

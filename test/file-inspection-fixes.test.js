@@ -10,7 +10,7 @@ afterEach(async () => { await rm(root, { recursive: true, force: true }); });
 async function setup(files, read = {}) {
   await mkdir(root, { recursive: true });
   for (const [path, content] of Object.entries(files)) await writeFile(`${root}/${path}`, content);
-  return { env: { folder: resolve(root), settings: { read } } };
+  return { env: { folder: resolve(root), settings: { read } }, io: { fileSupports: () => true } };
 }
 
 test("large-file tail reports end-relative provenance and never invents absolute coordinates", async () => {
@@ -75,7 +75,7 @@ test("byte-identified raster images ignore misleading extensions while unknown b
   expect(Array.isArray(image)).toBe(true);
   expect(image[0].mime).toBe("image/png");
   expect(Buffer.from(image[0].content, "base64").equals(png)).toBe(true);
-  await expect(inspect({ path: "picture.txt", lines: true }, context)).rejects.toThrow("lines: false");
+  expect(Array.isArray(await inspect({ path: "picture.txt", lines: true }, context))).toBe(true);
   const bytes = await inspect({ path: "not-image.png" }, context);
   expect(typeof bytes).toBe("string");
   expect(bytes).toContain("application/octet-stream");
@@ -149,4 +149,24 @@ test("legacy explicit-byte reads preserve deliberate filename MIME behavior and 
   const tail = await inspect({ path: "short.txt", offset: -1, limit: 1 }, context);
   expect(tail).toContain("lines 2-2 of 2");
   expect(tail).not.toContain("more:");
+});
+
+test("auto media reads use complete provider blocks even with explicit default pagination", async () => {
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aabcAAAAASUVORK5CYII=", "base64");
+  const context = await setup({ "picture.png": png, "sound.mp3": Buffer.from([255, 251, 144, 0]), "document.pdf": Buffer.from("%PDF-1.7\nexample") });
+  for (const binary of [undefined, "auto", false]) {
+    for (const path of ["picture.png", "sound.mp3", "document.pdf"]) {
+      const blocks = await inspect({ path, binary, offset: 1, limit: 10 }, context);
+      expect(Array.isArray(blocks)).toBe(true);
+      expect(blocks[0].type).toBe("binary");
+    }
+  }
+});
+
+test("force binary reads return hex for images and text", async () => {
+  const context = await setup({ "text.txt": "hello", "picture.png": Buffer.from([137, 80, 78, 71, 255]) });
+  for (const binary of [true, "force"]) {
+    expect(await inspect({ path: "text.txt", binary }, context)).toContain("68 65 6c 6c 6f");
+    expect(await inspect({ path: "picture.png", binary }, context)).toContain("89 50 4e 47 ff");
+  }
 });

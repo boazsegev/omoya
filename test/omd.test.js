@@ -75,8 +75,8 @@ test("daemon diagnostics include name, PID and machine-local minute without a ti
 });
 
 test("supervisor source imports only Node builtins and job checks live in a separate process", () => {
-  expect([...source.matchAll(/^import .* from "([^"]+)";/gm)].map((match) => match[1]).every((name) => name.startsWith("node:") || name === "./daemon-env.js")).toBe(true);
-  expect([...envSource.matchAll(/^import .* from "([^"]+)";/gm)].map((match) => match[1]).every((name) => name.startsWith("node:"))).toBe(true);
+  expect([...source.matchAll(/^import .* from "([^"]+)";/gm)].map((match) => match[1]).every((name) => name.startsWith("node:") || ["./daemon-env.js", "./daemon-processes.js"].includes(name))).toBe(true);
+  expect([...envSource.matchAll(/^import .* from "([^"]+)";/gm)].map((match) => match[1]).every((name) => name.startsWith("node:") || name === "./daemon-processes.js")).toBe(true);
   expect(source).toContain('createEnvironment');
   expect(source).not.toContain("../../lib/");
   expect(source).not.toContain("OMOYA_SETTINGS_DIR");
@@ -106,6 +106,7 @@ test("omd forks eligible pinned projects in parallel and excludes an unpinned la
   for (const project of [first, second, folder]) mkdirSync(join(project, "ai-jobs"));
   copyFileSync(resolve("bin/scripts/daemon.js"), join(bin, "scripts/daemon.js"));
   copyFileSync(resolve("bin/scripts/daemon-env.js"), join(bin, "scripts/daemon-env.js"));
+  copyFileSync(resolve("bin/scripts/daemon-processes.js"), join(bin, "scripts/daemon-processes.js"));
   copyFileSync(resolve("bin/scripts/daemon-web.js"), join(bin, "scripts/daemon-web.js"));
   writeFileSync(join(bin, "scripts/daemon-projects.js"), `import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -152,6 +153,7 @@ test("omd uses the alphabetically first available pin, not the launch folder", a
   for (const path of [settings, first, other]) mkdirSync(path);
   copyFileSync(resolve("bin/scripts/daemon.js"), join(bin, "scripts/daemon.js"));
   copyFileSync(resolve("bin/scripts/daemon-env.js"), join(bin, "scripts/daemon-env.js"));
+  copyFileSync(resolve("bin/scripts/daemon-processes.js"), join(bin, "scripts/daemon-processes.js"));
   copyFileSync(resolve("bin/scripts/daemon-web.js"), join(bin, "scripts/daemon-web.js"));
   writeFileSync(join(bin, "scripts/daemon-projects.js"), `import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -185,6 +187,7 @@ test("omd restarts a cleanly exiting Web child and only stops on its own signal"
   mkdirSync(settings);
   copyFileSync(resolve("bin/scripts/daemon.js"), join(bin, "scripts/daemon.js"));
   copyFileSync(resolve("bin/scripts/daemon-env.js"), join(bin, "scripts/daemon-env.js"));
+  copyFileSync(resolve("bin/scripts/daemon-processes.js"), join(bin, "scripts/daemon-processes.js"));
   copyFileSync(resolve("bin/scripts/daemon-web.js"), join(bin, "scripts/daemon-web.js"));
   writeFileSync(join(bin, "scripts/daemon-projects.js"), `import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -230,6 +233,7 @@ test("a repeated stop signal escalates to a Web child that is still draining its
   mkdirSync(settings);
   copyFileSync(resolve("bin/scripts/daemon.js"), join(bin, "scripts/daemon.js"));
   copyFileSync(resolve("bin/scripts/daemon-env.js"), join(bin, "scripts/daemon-env.js"));
+  copyFileSync(resolve("bin/scripts/daemon-processes.js"), join(bin, "scripts/daemon-processes.js"));
   copyFileSync(resolve("bin/scripts/daemon-web.js"), join(bin, "scripts/daemon-web.js"));
   writeFileSync(join(bin, "scripts/daemon-projects.js"), `console.log(JSON.stringify({ webRoot: process.cwd(), jobsRoots: [] }));\n`);
   const log = join(folder, "web.log");
@@ -345,6 +349,7 @@ test("omd children start from a fresh login-shell environment and the Web child 
   mkdirSync(settings);
   copyFileSync(resolve("bin/scripts/daemon.js"), join(bin, "scripts/daemon.js"));
   copyFileSync(resolve("bin/scripts/daemon-env.js"), join(bin, "scripts/daemon-env.js"));
+  copyFileSync(resolve("bin/scripts/daemon-processes.js"), join(bin, "scripts/daemon-processes.js"));
   copyFileSync(resolve("bin/scripts/daemon-web.js"), join(bin, "scripts/daemon-web.js"));
   writeFileSync(join(bin, "scripts/daemon-projects.js"), `console.log(JSON.stringify({ webRoot: process.cwd(), jobsRoots: [] }));\n`);
   const log = join(folder, "web.log");

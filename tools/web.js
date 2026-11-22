@@ -8,6 +8,7 @@ const { packageSearch } = await import(`./web/search/index.js?now=${revision}`);
 const { initializeReadability, packageFetch } = await import(`./web/fetch/index.js?now=${revision}`);
 
 const { webBudgetMs } = await import(`./web/shared.js?now=${revision}`);
+const { localFetchPath } = await import(`./web/fetch/local.js?now=${revision}`);
 const MCP_TIMEOUT = 15_000;
 
 function normalizeSearch(args = {}) {
@@ -25,6 +26,10 @@ function normalizeSearch(args = {}) {
 function normalizeFetch(args = {}) {
   if (typeof args.url !== "string" || args.url.trim() === "") {
     throw new TypeError("web-fetch: url must be a non-empty string");
+  }
+  if (localFetchPath(args.url.trim()) !== undefined) {
+    if (args.refresh !== undefined && typeof args.refresh !== "boolean") throw new TypeError("web-fetch: refresh must be a boolean");
+    return { url: args.url.trim() };
   }
   let url;
   try { url = new URL(args.url.trim()); } catch { throw new TypeError("web-fetch: url must be a valid HTTP(S) URL"); }
@@ -110,7 +115,7 @@ async function dispatch(kind, args, context, packageBackend) {
     const mapping = context?.env?.settings?.web?.mcp;
     const remoteTool = kind === "search" ? mapping?.searchTool : mapping?.fetchTool;
     const shortcut = typeof mapping?.server === "string" ? `mcp-${mapping.server}` : undefined;
-    if (mapping?.shadow === true && remoteTool && (await context?.agent?.toolCallable?.(shortcut)) !== false) {
+    if (!args.url?.toLowerCase().startsWith("file://") && mapping?.shadow === true && remoteTool && (await context?.agent?.toolCallable?.(shortcut)) !== false) {
       // `refresh` only steers the local cache; remote tools never receive it.
       const { refresh: _refresh, ...remoteArgs } = args;
       try {
@@ -189,9 +194,9 @@ export function toolDescription(env) {
       fn: webFetch,
       safe: true,
       trusted: true,
-      description: "Read one HTTP(S) page or API response as Markdown, text, or JSON text. Supply the direct URL; check truncation notices before assuming the response is complete.",
+      description: "Read one HTTP(S) page, API response, or agent-relative file:// path as Markdown, text, or JSON text. Supply the direct URL; check truncation notices before assuming the response is complete.",
       inputSchema: { type: "object", properties: {
-        url: { type: "string", description: "HTTP(S) URL without embedded credentials" },
+        url: { type: "string", description: "HTTP(S) URL without embedded credentials, or file://<agent-relative-path> (percent encoding accepted)" },
         refresh: { type: "boolean", default: false, description: "Bypass the recent-fetch cache and fetch the page again." },
       }, required: ["url"] },
     },

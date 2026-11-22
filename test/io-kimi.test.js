@@ -47,6 +47,7 @@ describe("kimi provider: construction and metadata", () => {
     // no thinking control; the direct REST web tools are its provider tools
     // (/tools/search + /tools/fetch on the platform endpoints)
     expect(Protocol.provider.capabilities).toEqual({
+      files: expect.any(Function),
       streaming: true,
       thinking: [],
       tools: { "web-search": { function: expect.any(Function) }, "web-fetch": { function: expect.any(Function) } },

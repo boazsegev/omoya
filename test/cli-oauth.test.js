@@ -117,6 +117,8 @@ describe("runOAuthFlow", () => {
     const state = new URL(authUrl).searchParams.get("state");
     const response = await fetch(`http://127.0.0.1:18993/auth/callback?code=code-1&state=${state}`);
     expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/html");
+    expect(await response.text()).toContain("You&#39;re signed in");
     const tokens = await flow;
     stub.stop();
     expect(tokens.access_token).toBe("a-loop");

@@ -77,9 +77,9 @@ describe("renderDiff", () => {
 
   test("a wide grapheme's continuation cell writes no glyph (the terminal already advanced two columns)", () => {
     const buf = createBuffer(4, 1);
-    buf.set(0, 0, "日"); // width 2 — claims a continuation cell at column 1
+    buf.set(0, 0, "㐀"); // width 2 — claims a continuation cell at column 1
     buf.set(2, 0, "x");
-    expect(renderDiff(buf, null)).toBe(`\x1b[1;1H\x1b[0m日x\x1b[K${CURSOR_HIDE}`);
+    expect(renderDiff(buf, null)).toBe(`\x1b[1;1H\x1b[0m㐀x\x1b[K${CURSOR_HIDE}`);
   });
 
   test("a run of cells sharing one url coalesces into ONE OSC 8 hyperlink span, closed where the url ends", () => {

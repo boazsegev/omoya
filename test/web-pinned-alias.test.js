@@ -10,7 +10,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 test("web startup serves only folder pin keys, never project name aliases", async () => {
   const env = await testEnv();
-  const project = join(env.folder, "cstl");
+  const project = join(env.folder, "sample");
   mkdirSync(project);
   await Env.ready();
   const diagnostics = [];
@@ -31,7 +31,7 @@ test("web startup serves only folder pin keys, never project name aliases", asyn
     expect(messages.find((message) => message.type === "hello")?.projects.some((item) => item.path === project)).toBe(true);
     await env._sourceGraph.store.poll(); // a reload also scans global pin aliases
     await tick();
-    expect(diagnostics.join(" ")).not.toContain("pinned project cstl not served");
+    expect(diagnostics.join(" ")).not.toContain("pinned project sample not served");
   } finally {
     socket?.close();
     await web?.stop();

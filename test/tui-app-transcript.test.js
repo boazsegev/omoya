@@ -489,7 +489,7 @@ describe("the app end to end: transcript, links, and notices", () => {
 
   test("mouse-selected message text copies through the app in logical source order", async () => {
     const env = await testEnv();
-    const agent = await Agent.create({ env, model: "p/m", context: [USER("copy שלום")], createIO: () => scriptedIO([[{ type: "done" }]]) });
+    const agent = await Agent.create({ env, model: "p/m", context: [USER("copy וצלז")], createIO: () => scriptedIO([[{ type: "done" }]]) });
     const memory = GTUI.host.memory({ width: 80, height: 12 });
     const ui = new GTUI({ host: memory });
     const running = ui.run(createApp(agent, { env }));
@@ -502,7 +502,7 @@ describe("the app end to end: transcript, links, and notices", () => {
     memory.send(GTUI.event.pointer({ kind: "release", control: "text", target: "message", button: 0, x: last.start, y: last.row }));
     memory.send(GTUI.event.key({ key: "copy" }));
     await tick();
-    expect(memory.effects.find((entry) => entry.type === "copy")).toMatchObject({ text: "שלום" });
+    expect(memory.effects.find((entry) => entry.type === "copy")).toMatchObject({ text: "וצלז" });
     ui.stop();
     await running;
   });

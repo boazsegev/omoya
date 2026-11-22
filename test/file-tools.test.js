@@ -214,3 +214,9 @@ test("all new tool schemas publish closed single-type intended inputs", () => {
   expect(tools["file-splice"].inputSchema.properties.target.properties.to.minimum).toBe(0);
   expect(tools["file-splice"].description).not.toContain("below from");
 });
+
+test("normalizes binary boolean aliases at the published file boundary", async () => {
+  const call = await setup();
+  for (const binary of [true, "force", "true"]) expect(await call("file-read", { path: "a.txt", binary })).toContain("6f 6e 65");
+  for (const binary of [false, "auto", "false"]) expect(await call("file-read", { path: "a.txt", binary })).toContain("one\ntwo");
+});

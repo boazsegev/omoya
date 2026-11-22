@@ -1,4 +1,4 @@
-# API (2026-11-22)
+# API (2026-11-26)
 
 ## Tool contract — PUBLISHES / REQUIRES / RETURNS (add a tool by reading this)
 
@@ -569,7 +569,7 @@ Source: `tools/file.js`; flags: safe
 
 ### `file-read`
 
-Read one file: decoded UTF-8/UTF-16 text, a hex dump of binary bytes, or a recognized binary image. Content determines text versus binary, not the extension. Use file-search to find lines, file-list for folders.
+Read one file: decoded UTF-8/UTF-16 text, provider-native files when supported by the active endpoint/model, or text/hex otherwise. Supported files are sent whole; use binary: force for byte selections. Content determines text versus binary, not the extension. Use file-search to find lines, file-list for folders.
 
 Source: `tools/file.js`; flags: safe
 
@@ -598,6 +598,15 @@ Source: `tools/file.js`; flags: safe
     "lines": {
       "type": "boolean",
       "description": "true: lines; false: Unicode characters in text or bytes in binary files. Default: true for text, false for binary."
+    },
+    "binary": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "force"
+      ],
+      "default": "auto",
+      "description": "force binary file output, defaults to auto. Also accepts true (force) or false (auto)."
     },
     "info": {
       "type": "boolean",
@@ -873,6 +882,32 @@ Source: `tools/job-schedule.js`; flags: trusted
 }
 ```
 
+### `md2docx`
+
+Convert Markdown files to styled Word DOCX files beside the inputs, replacing existing outputs. Supports headings, lists, tables, hyperlinks and RTL text.
+
+Source: `tools/docx.js`; flags: sandbox
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "description": "Markdown path or array of paths relative to the Agent folder; a single string is accepted."
+    }
+  },
+  "required": [
+    "path"
+  ],
+  "additionalProperties": false
+}
+```
+
 ### `note-list`
 
 List scratchpad notes for the current context: each title with its type badge. Use note-read for contents.
@@ -1127,7 +1162,7 @@ Source: `tools/question.js`; flags: safe, sandbox
 
 ### `request`
 
-List Projects. Exchange requests / replies with external agents (not your worker/parent). Use to collaborate on complex tasks that require a number of teams to complete, or to file bug reports or ask questions in other projects. Not for delegating tasks to workers. Not for copying resources from other projects (user `resource`). Start an agent with `to: "new:<role-name>@<project>"`; later use the <name>@<project> from the result or from a received request's label. The receiver may refuse. Replies arrive as messages; finish your turn to wait. Projects: this (your own project).
+List Projects. Collaborate with a number of teams or on different projects. Not for delegating tasks (use `worker-create`). Not for copying resources from other projects (use `resource`). Collaborate with `to: "new:<role-name>@<project>"`; later use the <name>@<project> from the result or from a received request's label. Replies arrive as messages; finish your turn to wait. Projects: this (your own project).
 
 Source: `tools/request.js`; flags: trusted
 
@@ -1152,11 +1187,11 @@ Source: `tools/request.js`; flags: trusted
     },
     "model": {
       "type": "string",
-      "description": "Model for a new agent; omit unless critical. Matching a contact's current model is ignored."
+      "description": "Model for a new agent; omit unless critical."
     },
     "safe": {
       "type": "boolean",
-      "description": "Start the new agent read-only; false on an existing contact is ignored."
+      "description": "Start the new agent read-only."
     }
   }
 }
@@ -1220,7 +1255,7 @@ Source: `tools/skill.js`; flags: safe
 
 ### `web-fetch`
 
-Read one HTTP(S) page or API response as Markdown, text, or JSON text. Supply the direct URL; check truncation notices before assuming the response is complete.
+Read one HTTP(S) page, API response, or agent-relative file:// path as Markdown, text, or JSON text. Supply the direct URL; check truncation notices before assuming the response is complete.
 
 Source: `tools/web.js`; flags: safe, trusted
 
@@ -1230,7 +1265,7 @@ Source: `tools/web.js`; flags: safe, trusted
   "properties": {
     "url": {
       "type": "string",
-      "description": "HTTP(S) URL without embedded credentials"
+      "description": "HTTP(S) URL without embedded credentials, or file://<agent-relative-path> (percent encoding accepted)"
     },
     "refresh": {
       "type": "boolean",
@@ -3194,6 +3229,31 @@ Returns `Promise<Env>` — Ready Env; caller must await close() when finished.
 
 Throws — {TypeError|Error} Invalid path/options or startup failure. Failed new Envs close before rejection; after fixing input or disk state, retry is safe.
 
+### `Agent.Env.projectLabel(projects, name)`
+
+Label a reachable project without exposing its folder; `this` includes the
+current project's real name when available.
+
+- `projects` (object) — An Env instance's settings.projects view (or a snapshot with the same records).
+- `name` (string) — An existing key in projects, normally returned by projectNames().
+
+Returns `string` — Detached display label; inputs are neither retained nor mutated.
+
+Effects — Synchronously reads one project record; performs no I/O or state changes.
+
+Throws — {TypeError} If the key has no project record; re-read the project keys before retrying.
+
+### `Agent.Env.projectNames(projects)`
+
+Canonical reachable-project keys for reporting: the current project appears
+only as `this`; other projects use their derived names, never folder aliases.
+
+- `projects` (object) — An Env instance's settings.projects view (or a snapshot with the same records).
+
+Returns `string[]` — New array in settings enumeration order; records are neither retained nor mutated.
+
+Effects — Synchronously reads O(n) project keys; performs no I/O or state changes.
+
 ### `Agent.Env.promptCatalog(options = {…})`
 
 Format this environment's current prompt catalog as Markdown.
@@ -3508,6 +3568,14 @@ Returns `Promise<Response>` — Resolves to the fetch response.
 Throws — {TypeError} May reject for invalid fetch arguments; transport and deadline failures reject the promise.
 
 Effects — Starts a bounded HTTP request using the global `fetch` implementation.
+
+### `Agent.IO.fileSupports(mime)`
+
+Query native file support for this endpoint/model without opening a connection.
+
+- `mime` (string) — Media type; case and parameters are normalized.
+
+Returns `boolean` — Provider-declared support, narrowed by explicit model input metadata. Missing/invalid declarations and predicate failures return false. No I/O, mutation or retention.
 
 ### `Agent.IO.model`
 
@@ -4470,6 +4538,35 @@ list, and quote order; unmatched lines are plain text.
 Returns `{kind: "fence", lang: string, raw: string` — | {kind: "code", raw: string} | {kind: "hr", width: number, raw: string} | {kind: "heading", depth: number, text: string, raw: string} | {kind: "list", indent: string, marker: string, ordered: boolean, text: string, raw: string} | {kind: "quote", text: string, raw: string} | {kind: "text", text: string, raw: string}} Classification object. `raw` is always the source line; where present, `text` is content with the block marker stripped. List `marker` preserves the source marker (for example, `-`, `*`, or `2.`); normalization is left to the renderer.
 
 Throws — {TypeError} If `line` is not a string or `state` is null/undefined when explicitly supplied; regular-expression matching and state access require valid inputs.
+
+### `App.Markdown.diagramRender(source)`
+
+Render one complete, deliberately small Mermaid subset to standalone accessible SVG.
+Supported grammar (case-sensitive; ASCII identifiers start with a letter or underscore):
+- `flowchart|graph TD|TB|LR|BT|RL`, newline/semicolon-separated node references or
+  chained `A[label] -->|label| B(rounded) --> C{diamond}`. Bare IDs are rectangles.
+  Stadiums `A([label])`, dotted arrows `-.->`, and quoted edge labels are supported.
+  Non-nested `subgraph ID[label]` / `end` groups, `classDef names declarations`,
+  `class IDs names` and `style IDs declarations` support fill/stroke/color hex
+  (3/4/6/8 digits), and stroke-width in px (0–32, up to 3 decimal places).
+  Classes/styles may precede targets; direct styles override assigned classes.
+- `sequenceDiagram`, newline-separated `participant ID [as label]` declarations
+  and `ID ->> ID: message` / `ID -->> ID: message`; undeclared participants are inferred.
+- `pie [title text]`, an optional separate `title text` before any slices, then
+  newline-separated `"label": nonnegative-decimal` slices with a positive total.
+Labels are literal text, optionally double-quoted (pie labels must be quoted).
+Quoted labels accept only escaped quote/backslash. HTML is never interpreted.
+No comments, directives, links, nested groups/shapes (except stadiums), or other syntax.
+Conflicting node/participant definitions and duplicate pie labels fail closed.
+Limits: 16,384 UTF-16 units, 256 lines/statements, 160 units per label, 64 flow nodes,
+128 edges/messages, 24 participants, 32 slices; pie values <= 1e12 (24 numeric characters).
+Layout is deterministic and approximate; DFS breaks cycles for layered ranking,
+and orthogonal edge routes use rank gaps/gutters rather than crossing other nodes.
+Runs synchronously with bounded work/memory, no DOM/network/global state or dependencies.
+
+- `source` (string) — Complete Mermaid source; nonstrings are rejected without coercion.
+
+Returns `string|null` — Newly allocated escaped SVG, or null on ANY unsupported syntax, invalid input, exceeded limit or internal error. Never returns partial output or throws. Does not mutate or retain input; calls are independent and safe to retry.
 
 ### `async App.Markdown.lexMarkdown(text)`
 

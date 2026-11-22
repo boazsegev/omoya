@@ -83,11 +83,11 @@ describe("GTUI semantic layout", () => {
 
   test("renders bidi rows visually while retaining logical source offsets", async () => {
     const node = GTUI.view.column({}, [
-      text({}, [{ content: "שלום", source: { itemKey: "he", start: 0 } }]),
-      text({}, [{ content: "مَر", source: { itemKey: "ar", start: 0 } }]),
+      text({}, [{ content: "וצלז", source: { itemKey: "he", start: 0 } }]),
+      text({}, [{ content: "ثَح", source: { itemKey: "ar", start: 0 } }]),
     ]);
     const result = await snapshot(node, { width: 10, height: 2 });
-    expect(result.lines).toEqual(["םולש", "رمَ"]);
+    expect(result.lines).toEqual(["זלצו", "حثَ"]);
     expect(result.sources.filter(({ row }) => row === 0).map(({ source }) => source.start)).toEqual([3, 2, 1, 0]);
     expect(result.sources.filter(({ row }) => row === 1).map(({ source }) => source.start)).toEqual([2, 0]);
   });

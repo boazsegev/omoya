@@ -35,12 +35,12 @@ export function toolDescription(env) {
   const candidates = [...(env?.models?.().keys() ?? [])];
   return { request: {
     fn: request, trusted: true,
-    description: `List Projects. Exchange requests / replies with external agents (not your worker/parent). Use to collaborate on complex tasks that require a number of teams to complete, or to file bug reports or ask questions in other projects. Not for delegating tasks to workers. Not for copying resources from other projects (user \`resource\`). Start an agent with \`to: "new:<role-name>@<project>"\`; later use the <name>@<project> from the result or from a received request's label. The receiver may refuse. Replies arrive as messages; finish your turn to wait. Projects: ${reachable}.`,
+    description: `List Projects. Collaborate with a number of teams or on different projects. Not for delegating tasks (use \`worker-create\`). Not for copying resources from other projects (use \`resource\`). Collaborate with \`to: "new:<role-name>@<project>"\`; later use the <name>@<project> from the result or from a received request's label. Replies arrive as messages; finish your turn to wait. Projects: ${reachable}.`,
     inputSchema: { type: "object", additionalProperties: false, required: ["to", "prompt"], properties: {
       to: { type: "string", minLength: 3, description: "<name>@<project>, or new:<role-name>@<project> (e.g. new:api-reviewer@this) to start an agent." },
       prompt: { type: "string", minLength: 1, description: "Self-contained: include context and expected outcome. Use skill when available." },
-      model: { type: "string", description: "Model for a new agent; omit unless critical. Matching a contact's current model is ignored.", ...(candidates.length ? { enum: candidates } : {}) },
-      safe: { type: "boolean", description: "Start the new agent read-only; false on an existing contact is ignored." },
+      model: { type: "string", description: "Model for a new agent; omit unless critical.", ...(candidates.length ? { enum: candidates } : {}) },
+      safe: { type: "boolean", description: "Start the new agent read-only." },
     } },
   } };
 }

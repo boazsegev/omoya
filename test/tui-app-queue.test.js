@@ -41,8 +41,8 @@ test("pending queue projects first two messages, count, and Alt+Up then drains",
 test("narrow queue is capped to three rows and retains its Alt+Up hint", async () => {
   const env = await testEnv();
   const agent = await Agent.create({ env, model: "p/m", context: [], createIO: () => fakeIO(async () => ({ type: "done" })) });
-  agent.send({ type: 2, content: [{ type: "text", text: "first pending message that is deliberately long" }] });
-  agent.send({ type: 2, content: [{ type: "text", text: "second pending message that is deliberately long" }] });
+  agent.send({ type: 2, content: [{ type: "text", text: "lorem ipsum dolor sit amet consectetur adipiscing" }] });
+  agent.send({ type: 2, content: [{ type: "text", text: "dolor ipsum lorem sit amet consectetur adipiscing" }] });
   const host = GTUI.host.memory({ width: 24, height: 20 });
   const ui = new GTUI({ host });
   const running = ui.run(createApp(agent));

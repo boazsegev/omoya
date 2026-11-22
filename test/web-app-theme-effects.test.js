@@ -41,6 +41,7 @@ test("theme listing is alphabetical without a system sentinel", () => {
 test("the page uses theme-derived gradients without texture and translucent conversation surfaces", () => {
   expect(css).toContain("radial-gradient(ellipse at 50% 18%, var(--page-glow)");
   expect(css).toContain("--page-glow: color-mix(in srgb, var(--accent)");
+  expect(css).toMatch(/body\s*\{[^}]*background-attachment:\s*fixed;/);
   expect(css).toContain("--surface-glass: color-mix(in srgb, var(--surface) 88%, transparent)");
   expect(css).toMatch(/\.session-sidebar\s*\{[^}]*background: var\(--surface-glass\)/);
   expect(css).toMatch(/\.composer\s*\{[^}]*background: var\(--surface-glass\)/);

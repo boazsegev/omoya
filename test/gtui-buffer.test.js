@@ -17,14 +17,14 @@ describe("createBuffer: set/text", () => {
 
   test("a wide (2-col) grapheme claims a continuation sentinel cell", () => {
     const buf = createBuffer(4, 1);
-    buf.set(0, 0, "日"); // CJK, width 2
-    expect(buf.row(0)[0].text).toBe("日");
+    buf.set(0, 0, "㐀"); // CJK, width 2
+    expect(buf.row(0)[0].text).toBe("㐀");
     expect(buf.row(0)[1].text).toBeNull(); // continuation, no glyph
   });
 
   test("a wide grapheme at the last column is dropped, never wraps on its own", () => {
     const buf = createBuffer(3, 1);
-    buf.set(2, 0, "日"); // no room for the continuation cell
+    buf.set(2, 0, "㐀"); // no room for the continuation cell
     expect(buf.row(0)[2].text).toBe(" ");
     // no out-of-bounds write, no exception — the buffer stays 3 wide
     expect(buf.row(0)).toHaveLength(3);

@@ -79,14 +79,16 @@ export async function executeReadQuery(args, context, { artifact = false, rowPag
 
 /**
  * Inspect a file through one guarded open: classify bytes, select content, return known coordinates and stat facts.
- * @param {{path: string, offset?: number, limit?: number, lines?: boolean, info?: boolean}} args Normalized file-read input; not retained or mutated.
+ * @param {{path: string, offset?: number, limit?: number, lines?: boolean, info?: boolean, binary?: string|boolean}} args Normalized file-read input; not retained or mutated.
  * @param {object} context Read scope, cancellation and finite host budgets.
+ * @param {{fileSupports?: function(string): boolean}} [options={}] Pure synchronous native-file capability predicate; defaults to unsupported.
  * @returns {Promise<object>} Shared read result; unknown totals/absolute tail positions stay undefined.
  * @throws {Error} For invalid paths, folders, zero offsets, or lines:true on binary content. Safe to retry queries.
  */
-export async function executeFileReadQuery(args, context) {
+export async function executeFileReadQuery(args, context, { fileSupports = () => false } = {}) {
   const state = createReadState(context);
   state.fileSelection = args;
+  state.fileSupports = fileSupports;
   return await runQuery(normalizeReadQuery({ path: args.path, info: args.info }), state);
 }
 
@@ -174,19 +176,28 @@ async function fileSelectionPrepare(result, opened, state, detected) {
   const offset = args.offset ?? 1;
   if (!Number.isSafeInteger(offset) || offset === 0) throw new Error("offset starts at 1; negative counts from the end");
   const sample = detected?.sample ?? await readChunk(opened.handle, 0, Math.min(65536, state.budgets.fileBytes, opened.metadata.size), state);
-  const encoding = detected ? detected.encoding : textEncoding(sample, { complete: sample.length === opened.metadata.size });
-  result.classification = encoding ? "text" : "binary";
-  result.mime = encoding ? textMime(result.source) : mimeDetect({ buffer: sample });
-  if (!encoding && args.lines === true) throw new Error("Binary files require lines: false");
+  const forceBinary = args.binary === true || args.binary === "force";
+  const encoding = forceBinary ? null : detected ? detected.encoding : textEncoding(sample, { complete: sample.length === opened.metadata.size });
+  const sniffedMime = mimeDetect({ buffer: sample });
+  const filenameMime = mimeDetect({ path: result.source });
+  const mediaMime = sniffedMime !== "application/octet-stream" ? sniffedMime
+    : /^(audio|video)\//.test(filenameMime) || (!encoding && filenameMime !== "application/octet-stream" && !filenameMime.startsWith("text/") && !filenameMime.startsWith("image/")) ? filenameMime : null;
+  const nativeFile = !args.info && !forceBinary && Boolean(mediaMime) && state.fileSupports(mediaMime) === true;
+  result.classification = encoding && !nativeFile ? "text" : "binary";
+  result.nativeFile = nativeFile;
+  if (mediaMime && !nativeFile && !forceBinary && !args.info) result.status.push(`native file not sent: no declared provider/model support for ${mediaMime}`);
+  result.mime = nativeFile ? mediaMime : encoding ? textMime(result.source) : mimeDetect({ buffer: sample });
+  if (!encoding && args.lines === true && !nativeFile) throw new Error("Binary files require lines: false");
   const lines = args.lines ?? Boolean(encoding);
   const { query } = result;
-  if (!encoding) {
+  if (!encoding || nativeFile) {
     const start = Math.max(0, Math.min(opened.metadata.size, offset < 0 ? opened.metadata.size + offset : offset - 1));
     query.binary = true;
     query.lines = undefined;
     query.characters = undefined;
-    query.base64 = args.offset !== undefined || args.limit !== undefined;
-    query.bytes = { from: start, to: Math.min(opened.metadata.size, start + (args.limit ?? opened.metadata.size)) };
+    query.base64 = !nativeFile;
+    query.bytes = nativeFile ? { from: 0, to: opened.metadata.size } : { from: start, to: Math.min(opened.metadata.size, start + (args.limit ?? opened.metadata.size)) };
+    if (nativeFile) result.nativeMime = mediaMime;
   } else if (lines) {
     const limit = args.limit ?? (!args.info && offset > 0 ? state.outputLimit : undefined);
     const to = limit === undefined ? undefined : offset + limit - 1;
@@ -204,7 +215,7 @@ async function byteQuery(result, opened, state, sample) {
   const [from, to] = rangeBounds(result.query.bytes, opened.metadata.size);
   result.descriptions = [`bytes ${from}–${to} (exclusive end) of ${opened.metadata.size}`];
   result.location = { unit: "bytes", start: from + 1, count: to - from, total: opened.metadata.size };
-  result.mime = sample ? mimeDetect({ buffer: sample }) : mimeDetect({ path: result.source });
+  result.mime = result.nativeMime ?? (sample ? mimeDetect({ buffer: sample }) : mimeDetect({ path: result.source }));
   result.byteCount = to - from;
   if (result.query.info) return;
   const prefix = !sample && result.mime === "application/octet-stream" && from === 0
@@ -220,7 +231,7 @@ async function byteQuery(result, opened, state, sample) {
 }
 
 function binaryReadCount(result, size, state, from, to) {
-  const image = result.mime.startsWith("image/") && !result.query.base64 && !state.artifact;
+  const image = (result.nativeFile || result.mime.startsWith("image/")) && !result.query.base64 && !state.artifact;
   const count = Math.min(to - from, image ? state.budgets.fileBytes : state.outputLimit);
   if (count < to - from) {
     result.selectionComplete = false;

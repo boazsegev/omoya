@@ -90,8 +90,6 @@ button.files-entry { cursor: pointer; }
 .files-entry > svg { width: .95rem; height: .95rem; color: var(--muted); }
 .files-entry[aria-expanded] > svg { color: var(--accent); }
 .files-name { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.files-chevron { display: grid; place-items: center; flex: none; width: .6rem; height: 1rem; color: var(--muted); }
-.files-chevron svg { width: .65rem; height: .65rem; transition: transform 120ms ease; }
 .files-entry[aria-expanded="true"] .files-chevron svg { transform: rotate(90deg); }
 .files-actions { display: flex; flex: none; align-items: center; gap: 0; padding-inline-end: .15rem; opacity: 0; }
 .files-row:hover > .files-actions, .files-row:focus-within > .files-actions, .files-actions:has([aria-expanded="true"]) { opacity: 1; }

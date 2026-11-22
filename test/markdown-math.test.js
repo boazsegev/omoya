@@ -48,12 +48,12 @@ describe("central math syntax", () => {
 });
 
 test("currency-rich Markdown stays prose in every renderer", async () => {
-  const source = "### Value extraction\n\nAnthropic's own published numbers: median API-billed Claude Code spend is **$13/active day, $150–250/dev-month**. A daily user on the $20 Pro plan extracts roughly **7–12× the plan price** in API-equivalent value — the steepest bulk discount of the three providers, precisely because Claude's models carry premium API rates ($2/$10 and $4/$20) while the plan is only $20.";
+  const source = "### Lorem ipsum\n\nLorem ipsum dolor sit amet: lorem ipsum **$13/lorem day, $150–250/ipsum-month**. Dolor sit amet $20 lorem ipsum **7–12× lorem ipsum** — dolor sit amet, consectetur adipiscing elit ($2/$10 and $4/$20), sed do eiusmod $20.";
   expect(findInlineMath(source)).toBeNull();
   expect((await lexMarkdown(source)).flatMap((token) => token.tokens ?? []).some((token) => token.type === "math_inline")).toBe(false);
   expect(renderWeb(source)).not.toContain('class="md-math"');
-  expect(renderWeb(source)).toContain("<strong>$13/active day, $150–250/dev-month</strong>");
-  expect(markdownRows(source)[2].content.some((span) => span.text.includes("$13/active day"))).toBe(true);
+  expect(renderWeb(source)).toContain("<strong>$13/lorem day, $150–250/ipsum-month</strong>");
+  expect(markdownRows(source)[2].content.some((span) => span.text.includes("$13/lorem day"))).toBe(true);
 });
 
 describe("target math presentations", () => {

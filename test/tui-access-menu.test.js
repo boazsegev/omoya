@@ -16,24 +16,24 @@ function fixture() {
   const agent = { name: "same", env, context: { id: "session-alpha", save: true }, can: { write: true, delegate: undefined, request: false } };
   const other = { name: "same", env: { folder: "/work/beta", name: "beta" } };
   const sessions = [
-    { id: "session-alpha", name: "Alpha chat", preview: "A design conversation", mtime: "2026-10-24T12:30:00Z", messages: 4, project: env.folder, projectName: "alpha", env, live: agent },
-    { id: "session-beta", preview: "An offline conversation", mtime: "2026-10-23T08:15:00Z", messages: 7, project: "/work/beta", projectName: "beta" },
+    { id: "session-alpha", name: "Alpha chat", preview: "Lorem ipsum dolor", mtime: "2026-10-24T12:30:00Z", messages: 4, project: env.folder, projectName: "alpha", env, live: agent },
+    { id: "session-beta", preview: "Dolor sit amet", mtime: "2026-10-23T08:15:00Z", messages: 7, project: "/work/beta", projectName: "beta" },
   ];
   return {
     agent, currentEnv: env,
     personalSettings: { tui: { alt: true, mouse: undefined, osc52: false, scroll: { show: false }, cursor: { shape: "line", blink: 610 } } },
     projects: [
-      { path: env.folder, name: "alpha", description: "Current project", groups: ["shared"], pinned: true, open: true, current: true },
-      { path: "/work/beta", name: "beta", description: "Other project", groups: ["other"], pinned: false, open: false, current: false },
+      { path: env.folder, name: "alpha", description: "Lorem ipsum", groups: ["shared"], pinned: true, open: true, current: true },
+      { path: "/work/beta", name: "beta", description: "Dolor ipsum", groups: ["other"], pinned: false, open: false, current: false },
     ],
-    agents: [{ agent, name: "alpha/same", current: true }, { agent: other, name: "beta/same", child: true, busy: true, description: "Other worker" }],
+    agents: [{ agent, name: "alpha/same", current: true }, { agent: other, name: "beta/same", child: true, busy: true, description: "Amet ipsum" }],
     savedSessions: sessions,
     providers: [{ name: "provider", models: ["fast", "provider/deep"] }, { name: "locked", models: [], loginRequired: true }],
     endpoints: ["provider"], currentModel: "provider/fast",
     thinkingLevels: ["default", "low", "high"], thinkingLevel: "low",
     themes: ["default", "night"], theme: "night",
     commands: ["/help", "/context-edit"], prompts: ["review"],
-    tools: [{ name: "tool-read", schema: { description: "Read a path", type: "object", required: ["path"], properties: { path: { type: "string" } } } }],
+    tools: [{ name: "tool-read", schema: { description: "Lorem ipsum", type: "object", required: ["path"], properties: { path: { type: "string" } } } }],
     endpointPolicies: [{ name: "provider", disabled: false, maxActive: 3, effective: 3, models: [{ id: "fast", effective: 3 }] }],
   };
 }
@@ -122,8 +122,8 @@ describe("project navigation and creation", () => {
     expect(alpha.note).toContain("current");
     expect(alpha.note).not.toContain("/work/alpha"); // folder paths are noise, never shown
     expect(alpha.role).toContain("menu.project"); // names carry the title style, staying selectable
-    expect(alpha.description).toBe("Current project");
-    expect(alpha.preview.description).toBe("Current project");
+    expect(alpha.description).toBe("Lorem ipsum");
+    expect(alpha.preview.description).toBe("Lorem ipsum");
     const filtered = buildAccessItems({ type: "access.projects", group: "shared" }, options);
     expect(values(filtered.items, "access.project.select")).toEqual([{ type: "access.project.select", path: "/work/alpha" }]);
     const empty = buildAccessItems({ type: "access.projects", group: "missing" }, options);
@@ -301,7 +301,7 @@ describe("saved-session browsing and tool guidance", () => {
     const options = fixture();
     const { items } = buildAccessItems({ type: "access.sessions" }, options);
     const row = items.find((item) => item.value?.session === options.savedSessions[0]);
-    expect(row.description).toBe("A design conversation");
+    expect(row.description).toBe("Lorem ipsum dolor");
     for (const part of ["session-alpha", "alpha", "2026-10-24 12:30", "4 messages", "live"]) expect(row.note).toContain(part);
     const captured = row.value.session;
     expect(row.value.type).toBe("access.session.resume");
@@ -322,7 +322,7 @@ describe("saved-session browsing and tool guidance", () => {
     const row = tools.items.find((item) => item.value?.type === "access.tool");
     expect(row.value).toEqual({ type: "access.tool", name: "tool-read", schema: options.tools[0].schema });
     expect(row.value.schema).toBe(options.tools[0].schema);
-    expect(row.description).toBe("Read a path");
+    expect(row.description).toBe("Lorem ipsum");
     expect(row.hint).toContain("Required arguments: path");
     expect(row.hint).toContain("JSON");
     expect(buildAccessItems({ type: "access.tools.list" }).items.some((item) => item.label.includes("no tools"))).toBe(true);

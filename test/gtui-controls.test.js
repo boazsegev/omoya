@@ -230,12 +230,12 @@ describe("GTUI controlled input", () => {
   });
 
   test("renders RTL input visually while submit retains logical text order", async () => {
-    const fixture = controlled({ value: "שלום", caret: 4, selection: null }, (model) => GTUI.view.input({ id: "draft", focus: true, ...model }));
-    expect(fixture.memory.snapshot().lines.join("\n")).toContain("םולש");
+    const fixture = controlled({ value: "וצלז", caret: 4, selection: null }, (model) => GTUI.view.input({ id: "draft", focus: true, ...model }));
+    expect(fixture.memory.snapshot().lines.join("\n")).toContain("זלצו");
     expect(fixture.memory.snapshot().caret).toMatchObject({ id: "draft", index: 4, column: 2 });
     fixture.memory.send(GTUI.event.key({ key: "enter" }));
     await tick();
-    expect(fixture.events.at(-1)).toEqual({ type: "input.submit", id: "draft", value: "שלום" });
+    expect(fixture.events.at(-1)).toEqual({ type: "input.submit", id: "draft", value: "וצלז" });
     fixture.ui.stop();
     await fixture.running;
   });
@@ -317,14 +317,14 @@ describe("GTUI controlled input", () => {
 
   test("mouse drags select transcript source in logical bidi order", async () => {
     const fixture = controlled({}, () => GTUI.view.text({ margin: 0, selectionKey: "message" }, [
-      { text: "שלום", source: { start: 0, end: 4 } },
+      { text: "וצלז", source: { start: 0, end: 4 } },
     ]));
     fixture.memory.send(GTUI.event.pointer({ kind: "press", control: "text", target: "message", button: 0, x: 0, y: 0 }));
     fixture.memory.send(GTUI.event.pointer({ kind: "drag", control: "text", target: "message", button: 0, x: 3, y: 0 }));
     fixture.memory.send(GTUI.event.pointer({ kind: "release", control: "text", target: "message", button: 0, x: 3, y: 0 }));
     expect(fixture.memory.snapshot().roles.some(({ role }) => role.includes("selection"))).toBe(true);
     fixture.memory.send(GTUI.event.key({ key: "copy" }));
-    expect(fixture.events.at(-1)).toEqual({ type: "selection.copy", text: "שלום" });
+    expect(fixture.events.at(-1)).toEqual({ type: "selection.copy", text: "וצלז" });
     fixture.ui.stop();
     await fixture.running;
   });
@@ -595,15 +595,15 @@ describe("GTUI controlled input", () => {
 describe("GTUI menu, scroll, and overlay", () => {
   test("aligns menu notes after the widest label and retains descriptions", async () => {
     const items = [
-      { label: "A", note: "first", description: "first session line" },
-      { label: "Long", note: "second", decription: "alias spelling" }, // the accepted decription alias
+      { label: "A", note: "first", description: "lorem ipsum dolor" },
+      { label: "Long", note: "second", decription: "dolor sit amet" }, // the accepted decription alias
     ];
     const fixture = controlled({}, () => GTUI.view.menu({ id: "menu", focus: true, filter: false, items }));
     const lines = fixture.memory.snapshot().lines;
     expect(lines.find((line) => line.includes("first"))).toContain("A      first");
     expect(lines.find((line) => line.includes("second"))).toContain("Long   second");
-    expect(lines.some((line) => line.includes("first session"))).toBe(true);
-    expect(lines.some((line) => line.includes("alias spelling"))).toBe(true);
+    expect(lines.some((line) => line.includes("lorem ipsum"))).toBe(true);
+    expect(lines.some((line) => line.includes("dolor sit amet"))).toBe(true);
     fixture.ui.stop();
     await fixture.running;
   });
@@ -612,14 +612,14 @@ describe("GTUI menu, scroll, and overlay", () => {
     const controls = createControls(() => {});
     const node = GTUI.view.menu({ id: "menu", focus: true, filter: false, items: [
       { kind: "action", label: "alpha-long-name", note: "current" },
-      { kind: "action", label: "b", note: "a very long note that cannot possibly fit" },
+      { kind: "action", label: "b", note: "lorem ipsum dolor sit amet consectetur elit" },
     ] });
     const lines = layoutView(node, { width: 40, height: 8, controls }).snapshot.lines;
     for (const line of lines) expect(line.length).toBeLessThanOrEqual(40);
     expect(lines.find((line) => line.includes("alpha-long-name"))).toContain("current");
     const clipped = lines.find((line) => line.includes("b "));
     expect(clipped).toContain("…");
-    expect(clipped).not.toContain("possibly fit");
+    expect(clipped).not.toContain("consectetur elit");
     // A label that fills the row leaves no room: the note drops wholesale.
     const full = layoutView(GTUI.view.menu({ id: "menu", focus: true, filter: false, items: [
       { kind: "action", label: "a-label-that-takes-nearly-the-whole-row", note: "dropped-note" },

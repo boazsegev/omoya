@@ -29,7 +29,7 @@ test("a narrow decorated box never paints into its adjacent sibling", () => {
   expect(scene.snapshot.lines[0]).toBe("▌");
 });
 
-for (const left of [{ glyph: "界", role: "border" }, { glyph: "xx", role: "border" }, { glyph: "|", role: "border", gap: -1 }]) {
+for (const left of [{ glyph: "㐃", role: "border" }, { glyph: "xx", role: "border" }, { glyph: "|", role: "border", gap: -1 }]) {
   test(`invalid theme decoration fails at creation: ${JSON.stringify(left)}`, () => {
     expect(() => createTheme({ quoted: { decoration: { left } } })).toThrow();
   });

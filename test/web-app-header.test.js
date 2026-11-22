@@ -32,10 +32,10 @@ test("header identifies the active project without changing the other projects",
 });
 
 test("group menu lists every known group, marks membership, and offers a new group", () => {
-  const projects = [{ name: "iodine", groups: ["ruby", "c"] }, { name: "fio", groups: ["c"] }, { name: "paper" }];
+  const projects = [{ name: "alpha", groups: ["group-b", "group-a"] }, { name: "beta", groups: ["group-a"] }, { name: "paper" }];
   expect(groupChoices(projects[1], projects)).toEqual([
-    { label: "c", group: "c", member: false, current: true },
-    { label: "ruby", group: "ruby", member: true, current: false },
+    { label: "group-a", group: "group-a", member: false, current: true },
+    { label: "group-b", group: "group-b", member: true, current: false },
     { separator: true },
     { label: "New group…", create: true },
   ]);
@@ -43,12 +43,12 @@ test("group menu lists every known group, marks membership, and offers a new gro
 });
 
 test("agent names carry their project while several projects are visible", () => {
-  const projects = [{ path: "path-iodine", name: "iodine" }, { path: "path-fio", name: "fio" }];
-  const agent = { id: "a1", name: "main", project: "path-fio" };
-  expect(agentDisplayName(agent, { scope: "all", projects })).toBe("fio/main");
+  const projects = [{ path: "path-alpha", name: "alpha" }, { path: "path-beta", name: "beta" }];
+  const agent = { id: "a1", name: "main", project: "path-beta" };
+  expect(agentDisplayName(agent, { scope: "all", projects })).toBe("beta/main");
   expect(agentDisplayName(agent, { scope: "project", projects })).toBe("main"); // one project's view
   expect(agentDisplayName(agent, { scope: "all", projects: [projects[1]] })).toBe("main"); // one project served
-  expect(agentDisplayName({ id: "a2", project: "path-fio" }, { scope: "all", projects })).toBe("fio/a2");
+  expect(agentDisplayName({ id: "a2", project: "path-beta" }, { scope: "all", projects })).toBe("beta/a2");
 });
 
 test("project menu offers the all-projects view, each reachable group's view, and the current project; group members switch in place", () => {

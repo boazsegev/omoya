@@ -367,7 +367,7 @@ for (const mode of ["inline", "alt"]) {
         h.input.emit("data", Buffer.from([0x18]));
         await tick();
         h.ui.dispatch({ type: "menu.select", id: MENU_ID, item: { value: { type: "access.tool", name: "never-run", schema: {
-          description: "Long tool explanation with required safety guidance. ".repeat(200), type: "object", required: ["path"],
+          description: "Lorem ipsum dolor sit amet consectetur adipiscing. ".repeat(200), type: "object", required: ["path"],
         } } } });
         expect(h.model().overlay).toMatchObject({ type: "form", busy: false });
         h.output.columns = 40;

@@ -369,7 +369,7 @@ Source: `tools/file.js`; flags: safe
 }
 ```
 
-Read one file: decoded UTF-8/UTF-16 text, a hex dump of binary bytes, or a recognized binary image. Content determines text versus binary, not the extension. Use file-search to find lines, file-list for folders.
+Read one file: decoded UTF-8/UTF-16 text, provider-native files when supported by the active endpoint/model, or text/hex otherwise. Supported files are sent whole; use binary: force for byte selections. Content determines text versus binary, not the extension. Use file-search to find lines, file-list for folders.
 
 Source: `tools/file.js`; flags: safe
 
@@ -377,6 +377,7 @@ Source: `tools/file.js`; flags: safe
 
 ```schema
 {
+  "binary?": ["auto", "force"],
   "info?": "boolean",
   "limit?": "integer",
   "lines?": "boolean",
@@ -463,6 +464,20 @@ Source: `tools/job-schedule.js`; flags: trusted
       "every?": "string",
     },
     "forms": "Task schedule: a string (once or every <duration>, e.g. every 1h), or an object with exactly one of at/every and optional days. Omit on update to preserve it.",
+  },
+}
+```
+
+Convert Markdown files to styled Word DOCX files beside the inputs, replacing existing outputs. Supports headings, lists, tables, hyperlinks and RTL text.
+
+Source: `tools/docx.js`; flags: sandbox
+
+### `Env.toolDescription.md2docx.inputSchema`
+
+```schema
+{
+  "path": {
+    "array": "string",
   },
 }
 ```
@@ -585,7 +600,7 @@ Source: `tools/question.js`; flags: safe, sandbox
 }
 ```
 
-List Projects. Exchange requests / replies with external agents (not your worker/parent). Use to collaborate on complex tasks that require a number of teams to complete, or to file bug reports or ask questions in other projects. Not for delegating tasks to workers. Not for copying resources from other projects (user `resource`). Start an agent with `to: "new:<role-name>@<project>"`; later use the <name>@<project> from the result or from a received request's label. The receiver may refuse. Replies arrive as messages; finish your turn to wait. Projects: this (your own project).
+List Projects. Collaborate with a number of teams or on different projects. Not for delegating tasks (use `worker-create`). Not for copying resources from other projects (use `resource`). Collaborate with `to: "new:<role-name>@<project>"`; later use the <name>@<project> from the result or from a received request's label. Replies arrive as messages; finish your turn to wait. Projects: this (your own project).
 
 Source: `tools/request.js`; flags: trusted
 
@@ -629,7 +644,7 @@ Source: `tools/skill.js`; flags: safe
 }
 ```
 
-Read one HTTP(S) page or API response as Markdown, text, or JSON text. Supply the direct URL; check truncation notices before assuming the response is complete.
+Read one HTTP(S) page, API response, or agent-relative file:// path as Markdown, text, or JSON text. Supply the direct URL; check truncation notices before assuming the response is complete.
 
 Source: `tools/web.js`; flags: safe, trusted
 
@@ -1111,6 +1126,8 @@ export class Env {
   offEvent: (handle: number) => boolean;
   onEvent: (event: symbol, callback: (payload: object) => void) => number;
   static open: (path: string, options: object) => Promise<Env>;
+  static projectLabel: (projects: object, name: string) => string;
+  static projectNames: (projects: object) => string[];
   promptCatalog: (options?: unknown) => string;
   prompts: () => Map<string, {name: string, description: string, file: string, source: string, body: string}>;
   static ready: () => Promise<Object>;
@@ -1145,6 +1162,7 @@ export class IO {
   context: ?Context;
   env: Env;
   fetch: (url: string|URL, init?: object, { deadline: unknown, connectTimeout }?: unknown) => Promise<Response>;
+  fileSupports: (mime: string) => boolean;
   model: { read: string; write: (selector: unknown) => void };
   name: string;
   protocol: string;
@@ -1498,6 +1516,12 @@ export class Markdown {
 
 ```ts
 export const classifyLine: (line: string, state?: unknown) => {kind: "fence", lang: string, raw: string;
+```
+
+### `App.Markdown.diagramRender`
+
+```ts
+export const diagramRender: (source: string) => string|null;
 ```
 
 ### `App.Markdown.lexMarkdown`

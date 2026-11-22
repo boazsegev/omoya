@@ -219,7 +219,7 @@ test("the all-projects view lists and manages every project's saved sessions; a 
     save("home-a", home); save("home-b", home); save("second-a", path);
     all.length = 0;
     root.send(JSON.stringify({ type: "session.list" }));
-    const listed = await waitFor(all, (m) => m.type === "sessions" && m.recent.length >= 3);
+    const listed = await waitFor(all, (m) => m.type === "sessions" && m.recent?.length >= 3);
     expect(ids(listed, env.folder)).toEqual(["home-a", "home-b"]);
     expect(ids(listed, path)).toEqual(["second-a"]);
     // A project view lists only its own saved sessions.
@@ -233,9 +233,9 @@ test("the all-projects view lists and manages every project's saved sessions; a 
     // Renaming and deleting another project's saved session run in that project.
     all.length = 0;
     root.send(JSON.stringify({ type: "session.rename", id: "second-a", name: "second-b", project: path }));
-    expect(ids(await waitFor(all, (m) => m.type === "sessions" && m.recent.some((s) => s.id === "second-b")), path)).toEqual(["second-b"]);
+    expect(ids(await waitFor(all, (m) => m.type === "sessions" && m.project === path && m.recent?.some((s) => s.id === "second-b")), path)).toEqual(["second-b"]);
     root.send(JSON.stringify({ type: "session.delete", id: "second-b", project: path }));
-    expect(ids(await waitFor(all, (m) => m.type === "sessions" && !m.recent.some((s) => s.id === "second-b")), path)).toEqual([]);
+    expect(ids(await waitFor(all, (m) => m.type === "sessions" && m.project === path && Array.isArray(m.recent) && !m.recent.some((s) => s.id === "second-b")), path)).toEqual([]);
     root.send(JSON.stringify({ type: "session.resume", id: "missing", project: path }));
     expect((await waitFor(all, (m) => m.type === "error")).message).toBe("unknown session");
     root.close(); scoped.close();
@@ -1374,16 +1374,16 @@ test("deleting a live saved session closes its agent and moves all viewers befor
     const a = await connect(web, first);
     const b = await connect(web, second);
     const deadline = Date.now() + 4000;
-    while (Date.now() < deadline && !first.some((m) => m.type === "sessions" && m.recent.some((s) => s.id === "target" && s.live))) await tick();
-    expect(first.findLast((m) => m.type === "sessions").recent).toContainEqual(expect.objectContaining({ id: "target", live: true }));
+    while (Date.now() < deadline && !first.some((m) => m.type === "sessions" && m.recent?.some((s) => s.id === "target" && s.live))) await tick();
+    expect(first.findLast((m) => m.type === "sessions" && Array.isArray(m.recent)).recent).toContainEqual(expect.objectContaining({ id: "target", live: true }));
     a.send(JSON.stringify({ type: "session.delete", id: "target" }));
     while (Date.now() < deadline && !first.some((m) => m.type === "command.result" && m.text.includes("session deleted"))) await tick();
     const refreshed = Date.now() + 4000;
-    while (Date.now() < refreshed && [first, second].some((packets) => packets.findLast((m) => m.type === "sessions")?.recent.some((s) => s.id === "target"))) await tick();
+    while (Date.now() < refreshed && [first, second].some((packets) => packets.findLast((m) => m.type === "sessions" && Array.isArray(m.recent))?.recent.some((s) => s.id === "target"))) await tick();
     expect(agents[0].closed).toBe(true);
     expect(first.findLast((m) => m.type === "hello")?.agent?.id).toBe(agents[1].name);
     expect(second.findLast((m) => m.type === "hello")?.agent?.id).toBe(agents[2].name);
-    expect(first.findLast((m) => m.type === "sessions")?.recent.some((s) => s.id === "target")).toBe(false);
+    expect(first.findLast((m) => m.type === "sessions" && Array.isArray(m.recent))?.recent.some((s) => s.id === "target")).toBe(false);
     expect(readdirSync(env.settings.sessions).some((name) => name.includes("target"))).toBe(false);
     a.close(); b.close();
   } finally { await web.stop(); }

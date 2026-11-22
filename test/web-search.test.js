@@ -113,25 +113,25 @@ describe("packageSearch", () => {
   });
 
   test("parses Mojeek results-standard rows without result classes, using heading titles and p.s snippets", async () => {
-    const html = '<ul class="results-standard"><li><a class="ob" href="https://bun.sh/">bun.sh</a><h2><a href="https://bun.sh/">Bun Runtime</a></h2><p class="s">Fast JavaScript runtime</p></li></ul>';
+    const html = '<ul class="results-standard"><li><a class="ob" href="https://example.test/">example.test</a><h2><a href="https://example.test/">Lorem Ipsum</a></h2><p class="s">Lorem ipsum dolor sit amet</p></li></ul>';
     const context = { env: { settings: { web: { search: { backends: [], cacheSeconds: 0, engines: [{ type: "mojeek-html", url: "https://mojeek.test/search" }] } } } } };
-    const markdown = await packageSearch({ query: "Bun", limit: 5 }, context, { fetchImpl: async () => response(html), env: {} });
-    expect(markdown).toContain("**Bun Runtime**");
-    expect(markdown).toContain("Fast JavaScript runtime");
+    const markdown = await packageSearch({ query: "lorem", limit: 5 }, context, { fetchImpl: async () => response(html), env: {} });
+    expect(markdown).toContain("**Lorem Ipsum**");
+    expect(markdown).toContain("Lorem ipsum dolor sit amet");
   });
 
   test("does not treat Mojeek CAPTCHA navigation as usable search results", async () => {
     const html = '<title>Captcha</title><li class="pr"><a href="https://www.mojeek.com/">Home</a></li><div class="captcha-wrap">JavaScript is required to complete this challenge</div><ul class="search-pages"><li><a href="https://blog.mojeek.com/">Blog</a></li></ul>';
     const context = { env: { settings: { web: { search: { backends: [], cacheSeconds: 0, engines: [{ type: "mojeek-html", url: "https://mojeek.test/search" }] } } } } };
-    await expect(packageSearch({ query: "Bun", limit: 5 }, context, { fetchImpl: async () => response(html), env: {} })).rejects.toThrow("recognized challenge page");
+    await expect(packageSearch({ query: "lorem", limit: 5 }, context, { fetchImpl: async () => response(html), env: {} })).rejects.toThrow("recognized challenge page");
   });
 
   test("parses DuckDuckGo class tokens and attributes in any order without choosing thumbnail links", async () => {
-    const html = '<div class="web-result results_links result"><a href="https://thumbnail.test/"><img src="thumb.png"></a><h2><a href="/l/?uddg=https%3A%2F%2Fbun.sh%2F" class="result__a">Bun Runtime</a></h2><a class="result__snippet">Fast runtime</a></div>';
+    const html = '<div class="web-result results_links result"><a href="https://thumbnail.test/"><img src="thumb.png"></a><h2><a href="/l/?uddg=https%3A%2F%2Fexample.test%2F" class="result__a">Lorem Ipsum</a></h2><a class="result__snippet">Fast runtime</a></div>';
     const context = { env: { settings: { web: { search: { backends: [], cacheSeconds: 0, engines: [{ type: "duckduckgo-html", url: "https://duck.test/search" }] } } } } };
-    const markdown = await packageSearch({ query: "Bun", limit: 5 }, context, { fetchImpl: async () => response(html), env: {} });
-    expect(markdown).toContain("**Bun Runtime**");
-    expect(markdown).toContain("URL: https://bun.sh/");
+    const markdown = await packageSearch({ query: "lorem", limit: 5 }, context, { fetchImpl: async () => response(html), env: {} });
+    expect(markdown).toContain("**Lorem Ipsum**");
+    expect(markdown).toContain("URL: https://example.test/");
     expect(markdown).not.toContain("thumbnail.test");
   });
 

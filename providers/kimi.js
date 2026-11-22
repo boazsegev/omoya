@@ -57,6 +57,7 @@ const ONE_SHOT = { connection: "close" };
 const BAD_CREDENTIAL_403 = /invalid[_ ]?api[_ ]?key|unauthorized|authentication/i;
 
 const IMAGE_MIMETYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/heic", "image/heif"]);
+const FILE_MIMETYPES = new Set(["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation"]);
 const KIMI_URL = "https://api.moonshot.ai/v1";
 const KIMI_CN_URL = "https://api.moonshot.cn/v1";
 const KIMI_CODING_URL = "https://api.kimi.com/coding/v1";
@@ -250,7 +251,7 @@ function filenameOf(block, mimetype) {
  *  still ride as image_url. */
 async function send(message, base) {
   const [headers, body] = Array.isArray(message) ? message : [undefined, message];
-  if (!supportsFiles(this)) assertNoBinary(body, this);
+  if (!supportsFiles(this.baseUrl)) assertNoBinary(body, this);
   const prepared = await uploadFiles(this, headers ?? {}, body);
   return base([headers, prepared]);
 }
@@ -259,8 +260,8 @@ async function send(message, base) {
  *  minimal coding relay. Endpoint identity is the base URL (custom/proxied
  *  URLs default to the capable platform behavior — forwards-only, a proxy
  *  speaking the platform dialect keeps working). */
-function supportsFiles(connection) {
-  return !String(connection?.baseUrl ?? "").startsWith(KIMI_CODING_URL);
+function supportsFiles(url) {
+  return !String(url ?? "").startsWith(KIMI_CODING_URL);
 }
 
 /** Refuse a non-image binary part the endpoint cannot carry. */
@@ -761,7 +762,7 @@ function reportPlanUsage(headers, aiio = this?.aiio) {
     if (context) context.planUsage = { quotas, details };
     return;
   }
-  if (supportsFiles(this)) return reportBalance(this, aiio);
+  if (supportsFiles(this.baseUrl)) return reportBalance(this, aiio);
   return reportSubscriptionUsage(this, aiio);
 }
 
@@ -889,6 +890,7 @@ export default class KimiProvider {
   static provider = {
     label: "Kimi (Moonshot AI)",
     capabilities: {
+      files: ({ mime, url }) => IMAGE_MIMETYPES.has(mime) || (supportsFiles(url) && FILE_MIMETYPES.has(mime)),
       streaming: true,
       thinking: [],
       tools: {
@@ -905,7 +907,7 @@ export default class KimiProvider {
         } },
         "web-fetch": { function: async ({ aiio, args, signal, deadline }) => {
           const url = String(args?.url ?? "").trim();
-          if (url === "") return undefined;
+          if (url === "" || /^file:\/\//i.test(url)) return undefined;
           // Two DIRECT fetch paths, no LLM: the platform endpoints' /tools/fetch
           // and the coding relay's /fetch (both answer {url, title, markdown};
           // relay path verified live 2026-09-29, ai-cache/2026-09-28 011).
@@ -944,7 +946,7 @@ export default class KimiProvider {
       registry: { url: REGISTRY_URL, provider: "kimi-for-coding" },
       models: CODING_MODELS,
       // the Kimi Code subscription sign-in: an RFC 8628 DEVICE flow
-      // against auth.kimi.com (lib/cli/oauth.js grant shape B) — the
+      // against auth.kimi.com (lib/app/host/oauth.js grant shape B) — the
       // browser shows the verification page, the token URL is polled
       oauth: {
         label: "Kimi Code (subscription)",

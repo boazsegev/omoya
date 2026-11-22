@@ -25,7 +25,7 @@ test("agent project headings add with that project's last model without opening 
   const messages = [];
   globalThis.document = {
     querySelector: (selector) => selector === "#sidebar-lists" ? lists : null,
-    createElement: (tag) => node(tag), createTextNode: (text) => node("text", text), activeElement: null,
+    createElement: (tag) => node(tag), createElementNS: (_namespace, tag) => node(tag), createTextNode: (text) => node("text", text), activeElement: null,
   };
   const { state } = await import("../lib/app/web/public/app/state.js");
   const { mount, updateSidebar } = await import("../lib/app/web/public/app/views/shell/shell.js");
@@ -45,6 +45,12 @@ test("agent project headings add with that project's last model without opening 
     expect(sessions[1].children).toHaveLength(2);
     expect(sessions[2].children[0].textContent).toBe("empty");
     expect(sessions[2].children).toHaveLength(2);
+    const markers = lists.querySelectorAll(".disclosure-chevron");
+    expect(markers).toHaveLength(4);
+    for (const marker of markers) {
+      expect(marker.children[0].tagName).toBe("SVG");
+      expect(marker.children[0].children[0].tagName).toBe("PATH");
+    }
     const buttons = lists.querySelectorAll(".project-agent-add");
     expect(buttons).toHaveLength(2);
     for (let i = 0; i < buttons.length; i++) {

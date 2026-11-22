@@ -110,13 +110,17 @@ function textResponse(args, result) {
 
 /**
  * Inspect normalized file-read input without rereading to obtain decorative totals. Inputs are not mutated or retained.
- * @param {{path: string, offset?: number, limit?: number, lines?: boolean, info?: boolean}} args Normalized input.
+ * @param {{path: string, offset?: number, limit?: number, lines?: boolean, info?: boolean, binary?: string|boolean}} args Normalized input.
  * @param {object} context Borrowed read scope, cancellation and host budgets.
- * @returns {Promise<string|object[]>} Text with truthful coordinates/status, or a complete byte-identified image block.
+ * @returns {Promise<string|object[]>} Text with truthful coordinates/status, or a complete provider-native file block.
  * @throws {Error} Invalid paths, folders, offsets, or line selection on binary content. Queries are retry-safe.
  */
 export async function inspect(args, context) {
-  const result = await executeFileReadQuery(args, context);
+  const fileSupports = (mime) => {
+    try { return context.io?.fileSupports?.(mime) === true; }
+    catch { return false; } // No active provider: use ordinary text/byte inspection.
+  };
+  const result = await executeFileReadQuery(args, context, { fileSupports });
   const output = inspectionResponse(args, result);
   return typeof output === "string" ? boundedText(output, result.outputLimit) : output;
 }
@@ -124,10 +128,9 @@ export async function inspect(args, context) {
 function inspectionResponse(args, result) {
   if (args.info) return metadataText(args, result);
   if (result.classification === "binary") {
-    const whole = args.offset === undefined && args.limit === undefined;
-    if (whole && result.mime.startsWith("image/")) {
-      if (!result.selectionComplete || !Buffer.isBuffer(result.payload)) return `Image not sent; resize the image${statusText(result)}`;
-      return [{ type: "binary", mime: result.mime, content: result.payload.toString("base64") }];
+    if (result.nativeFile) {
+      if (!result.selectionComplete || !Buffer.isBuffer(result.payload)) return `File not sent; reduce its size or use binary: force${statusText(result)}`;
+      return [{ type: "binary", mime: result.mime, filename: args.path.split("/").pop(), content: result.payload.toString("base64") }];
     }
     if (!Buffer.isBuffer(result.payload)) return incomplete(result);
     return binaryText(result);

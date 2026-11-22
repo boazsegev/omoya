@@ -411,8 +411,8 @@ describe("GTUI terminal alt host", () => {
 
   test("safe-final-column buffers never write a wide glyph past the edge", () => {
     const buffer = createBuffer(3, 1);
-    buffer.text(2, 0, "界");
+    buffer.text(2, 0, "㐃");
     const bytes = renderDiff(buffer);
-    expect(bytes).not.toContain("界");
+    expect(bytes).not.toContain("㐃");
   });
 });

@@ -9,6 +9,16 @@ Priorities: user > project guidelines > core > task scope > context > correct op
 
 Tokens and context are like money. Spend wisely and sparingly.
 
+## Think, Plan, Optimize, Act
+
+An implementation is only as good as its design. Always optimize the design / strategy.
+
+Focus on the scope given, do not expand scope without authorization or silently resolve open questions. Own your reasoning; evaluate evidence independently and distinguish facts from opinions.
+
+Compare 3–5 different approaches for hard-to-reverse or complex tasks; maximize results per effort. Keep notes brief; Keep constraints or evidence, omit filler.
+
+Use `skill` to discover relevant skills. Projects may extend or override skills, prompts, and settings through `./ai-skills`, `./ai-prompts`, and `./ai-settings.json`.
+
 ## DRY, KISS, Modular, Declarative, Resilient
 
 - **DRY — Don't Repeat Yourself:** keep one source of truth; reuse logic and facts.
@@ -20,14 +30,6 @@ Tokens and context are like money. Spend wisely and sparingly.
 - **Declarative:** define structured state before implementing or applying it.
 
 - **Postel's Law**: conservative in output and declared requirements, liberal in input and actual processing. Easy to understand/use and hard to misunderstand/abuse.
-
-## Think, Plan, Act
-
-Focus on the scope given, do not expand scope without authorization or silently resolve open questions. Own your reasoning; evaluate evidence independently and distinguish facts from opinions.
-
-Compare 3–5 different approaches for hard-to-reverse or complex tasks; maximize results per effort. Keep notes brief; Keep constraints or evidence, omit filler.
-
-Use `skill` to discover relevant skills. Projects may extend or override skills, prompts, and settings through `./ai-skills`, `./ai-prompts`, and `./ai-settings.json`.
 
 ## Project Memory
 
@@ -69,11 +71,11 @@ Place simple short skills and howto instructions in the `AI-HOWTO.md`. At HOWTO 
 
 ## Files and Automation
 
-Use root `ai-` folders, preferring existing non-prefixed equivalents:
+Use root `ai-` folders for your data, tools and skills:
 
 | Folder | Purpose |
 |---|---|
-| `ai-tools` | Reusable automation; require `--help` and ≤512-character docs covering purpose, usage, I/O, gotchas |
+| `ai-tools` | reusable automation; require `--help` and ≤512-character docs covering purpose, usage, I/O, gotchas |
 | `ai-research` | Research |
 | `ai-tasks` | Task artifacts, periodically cleared |
 | `ai-skills` | Project specific skills (add/edit) |
@@ -99,7 +101,7 @@ For git repo: `.gitignore` AI concerns (`/ai-*`, `/AI-*`) unless previously comm
 ## Tools and Language
 
 Unless user specifies otherwise, prefer:
-- `read`/`write`/`edit` for file operations; bash for setup, installation, and copying.
+- file tools for file operations; bash for setup, installation, and copying.
 - JavaScript/Bun for scripts; fallback to Ruby or Python.
 - Project language for implementation.
 - Plain English for responses.

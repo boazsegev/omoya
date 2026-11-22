@@ -44,7 +44,7 @@ async function withBrowser(run) {
   const previous = keys.map((key) => Object.getOwnPropertyDescriptor(globalThis, key));
   const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
   const copies = [];
-  globalThis.document = { createElement: (tag) => new Element(tag), createTextNode: (text) => { const node = new Element("text"); node.textContent = text; return node; }, querySelector: () => null };
+  globalThis.document = { createElement: (tag) => new Element(tag), createTextNode: (text) => { const node = new Element("text"); node.textContent = text; return node; }, querySelector: () => null, addEventListener() {}, querySelectorAll: () => [] };
   globalThis.matchMedia = () => ({ matches: false });
   globalThis.setTimeout = () => 0;
   globalThis.requestAnimationFrame = () => 1;
@@ -359,7 +359,7 @@ describe("thinking stream DOM updates", () => {
       expect(preview.querySelector(".preview-gap").textContent).toBe("⋯ 2 more lines");
       expect(markdownSources.get(preview.firstElementChild)).toBe("**head**");
       expect(markdownSources.get(preview.lastElementChild)).toBe("line\n- last");
-      expect(preview.lastElementChild.innerHTML).toContain("<li>last</li>");
+      expect(preview.lastElementChild.innerHTML).toMatch(/<li\b[^>]*>last<\/li>/);
     } finally { state.prefs.previewRows.default.thinking = rows; }
   }));
 });

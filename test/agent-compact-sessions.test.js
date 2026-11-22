@@ -67,7 +67,7 @@ describe('compaction preserves earlier sessions', () => {
   });
 });
 
-for (const name of ["project notes", "two  spaces", "tab\tname", "line\nbreak", "日本語", "x".repeat(64)]) {
+for (const name of ["project notes", "two  spaces", "tab\tname", "line\nbreak", "㐀㐁㐂", "x".repeat(64)]) {
   test(`compaction preserves named archives and resumes its counter: ${JSON.stringify(name)}`, async () => {
     const env = await testEnv();
     let agent = await Agent.create({ env, model: "p/m", contextId: "original", context: [USER("original")], createIO: reply });

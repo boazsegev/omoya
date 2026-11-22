@@ -181,14 +181,14 @@ describe("Gemini Interactions", () => {
       { event_type: "step.delta", index: 1, delta: { type: "text", text: "up" } },
       { event_type: "step.stop", index: 1 },
       { event_type: "step.start", index: 2, step: { type: "function_call", id: "c1", name: "lookup", arguments: {} } },
-      { event_type: "step.delta", index: 2, delta: { type: "arguments_delta", arguments: '{"q":"Paris"}' } },
+      { event_type: "step.delta", index: 2, delta: { type: "arguments_delta", arguments: '{"q":"lorem"}' } },
       { event_type: "step.stop", index: 2 },
       { event_type: "interaction.completed", interaction: { id: "i1", status: "requires_action", usage: { total_input_tokens: 10, total_output_tokens: 3 } } },
     ];
     const events = frames.flatMap((frame) => conn.msg2events(frame, state));
     expect(events.map((e) => e.type)).toContain("text_delta");
     const done = events.at(-1);
-    expect(done.message.gemini).toMatchObject({ interactionId: "i1", steps: [{ type: "thought", signature: "signed" }, { type: "model_output", content: [{ type: "text", text: "look up" }] }, { type: "function_call", id: "c1", arguments: { q: "Paris" } }] });
+    expect(done.message.gemini).toMatchObject({ interactionId: "i1", steps: [{ type: "thought", signature: "signed" }, { type: "model_output", content: [{ type: "text", text: "look up" }] }, { type: "function_call", id: "c1", arguments: { q: "lorem" } }] });
     expect(done.message.content[0].type).toBe("text");
     expect(done.message.content[1].callId).toBe("c1");
     expect(events.find((event) => event.type === "text_start").contentIndex).toBe(0);

@@ -35,7 +35,7 @@ Every text is a negotiation for the reader's attention and trust: the reader can
 - Prefer facts to hype: replace "world-class", "cutting-edge", "revolutionary" with a number, spec, or result.
 - Delete filler: "very", "really", "In today's fast-paced world…", "We understand…".
 - Costly signals persuade; cheap ones don't. Use specific numbers, guarantees, named sources, and admitted limits.
-- Reputation compounds: one hyped claim discounts everything else you write.
+- Reputation compounds: build a "yes" ladder where applicable, small acceptable facts before debatable claims; one hyped claim discounts everything else you write.
 - Skeptical-engineer test: if it sounds unbelievable, add a fact or cut it.
 - For critical texts, such as technical, academic or legal texts, always re-validate all factual claims are correct and reference proof using:
   1. primary sources when possible (first hand documented evidence);
@@ -79,7 +79,7 @@ Sell only: place a clear call to action midway and at the end, and risk reversal
 - Is every claim true and backed by something?
 - Is the information transfer focused and effective?
 - Is the information transfer noisy?
-
+- Does the output match all the rules in this skill?
 
 ## Output
 

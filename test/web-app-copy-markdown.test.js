@@ -31,7 +31,7 @@ describe("web transcript select and copy", () => {
   });
 
   test("block formatting text between tags never pushes the mapping past later text", () => {
-    // renderMarkdown("1. **Read** it\n2. two\n\n- a\n- b") yields "<ol>\n<li>…": the DOM holds
+    // renderMarkdown("1. **Read** it\n2. two\n\n- a\n- b") yields "<ol dir="auto">\n<li>…": the DOM holds
     // "\n" text nodes before an item's text that the source has only after it.
     const source = "1. **Read** it\n2. two\n\n- a\n- b";
     const parts = ["\n", "Read", " it", "\n", "two", "\n", "\n", "\n", "a", "\n", "b", "\n"];

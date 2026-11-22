@@ -64,14 +64,14 @@ describe("reusable TUI form state", () => {
     expect(overlay.focus).toBe(2);
     overlay = updateForm(overlay, key("tab")).overlay;
     expect(overlay.focus).toBe(0);
-    const advanced = updateForm(overlay, { type: "input.submit", id: FORM_INPUT_PREFIX + "name", value: "Ada" });
+    const advanced = updateForm(overlay, { type: "input.submit", id: FORM_INPUT_PREFIX + "name", value: "Lorem" });
     expect(advanced.overlay.focus).toBe(1);
-    expect(advanced.overlay.values.name).toBe("Ada");
+    expect(advanced.overlay.values.name).toBe("Lorem");
     expect(advanced.submit).toBeUndefined();
     const menu = updateForm(advanced.overlay, { type: "input.submit", id: FORM_INPUT_PREFIX + "token", value: "secret" });
     expect(menu.overlay.focus).toBe(2);
     expect(menu.submit).toBeUndefined();
-    expect(updateForm(menu.overlay, menuSelect("form.submit")).submit.values).toEqual({ name: "Ada", token: "secret" });
+    expect(updateForm(menu.overlay, menuSelect("form.submit")).submit.values).toEqual({ name: "Lorem", token: "secret" });
   });
 
   test("validation keeps every entered value, focuses the first error, and allows correction", () => {
@@ -79,20 +79,20 @@ describe("reusable TUI form state", () => {
     const failed = updateForm(overlay, key("ctrl+s"));
     expect(failed.submit).toBeUndefined();
     expect(failed.overlay).toMatchObject({ busy: false, focus: 0, errors: { name: "Name is required." }, values: { name: "", token: "keep-me" } });
-    overlay = updateForm(failed.overlay, change("name", "Ada")).overlay;
+    overlay = updateForm(failed.overlay, change("name", "Lorem")).overlay;
     expect(overlay.errors).toEqual({});
     const saved = updateForm(overlay, key("ctrl+s"));
     expect(saved.overlay.busy).toBe(true);
-    expect(saved.submit).toEqual({ action: { type: "save-settings" }, values: { name: "Ada", token: "keep-me" } });
+    expect(saved.submit).toEqual({ action: { type: "save-settings" }, values: { name: "Lorem", token: "keep-me" } });
     saved.submit.values.name = "mutated snapshot";
-    expect(saved.overlay.values.name).toBe("Ada");
+    expect(saved.overlay.values.name).toBe("Lorem");
     const errors = formErrors(saved.overlay, { token: ["Not accepted", "Try again"], _form: "Operation failed", unknown: "ignored" });
-    expect(errors).toMatchObject({ busy: false, focus: 1, values: { name: "Ada", token: "keep-me" }, errors: { token: "Not accepted · Try again", _form: "Operation failed" } });
+    expect(errors).toMatchObject({ busy: false, focus: 1, values: { name: "Lorem", token: "keep-me" }, errors: { token: "Not accepted · Try again", _form: "Operation failed" } });
     expect(formErrors(saved.overlay, "General failure").errors).toEqual({ _form: "General failure" });
   });
 
   test("busy state prevents duplicates and edits but retains cancellation and identity for async guards", () => {
-    const ready = updateForm(form(), change("name", "Ada")).overlay;
+    const ready = updateForm(form(), change("name", "Lorem")).overlay;
     const pending = updateForm(ready, key("ctrl+s")).overlay;
     for (const message of [key("ctrl+s"), key("tab"), change("name", "overwrite"), menuSelect("form.submit"), { type: "input.submit", id: FORM_INPUT_PREFIX + "name", value: "overwrite" }]) {
       expect(updateForm(pending, message)).toEqual({ overlay: pending, handled: true });
@@ -134,7 +134,7 @@ describe("reusable TUI form state", () => {
 
 describe("form composition and generic masked inputs", () => {
   test("renders real option controls and compact explicit Save/Cancel actions", () => {
-    const overlay = form({ fields: [{ name: "mode", label: "Policy", value: "safe", hint: "Choose carefully", options: [{ label: "Safe", value: "safe" }, { label: "Full", value: "full" }] }], details: "Personal settings" });
+    const overlay = form({ fields: [{ name: "mode", label: "Policy", value: "safe", hint: "Lorem ipsum dolor", options: [{ label: "Safe", value: "safe" }, { label: "Full", value: "full" }] }], details: "Lorem ipsum dolor" });
     const tree = formView(overlay);
     const all = nodes(tree);
     expect(tree).toMatchObject({ type: "overlay", fill: true });
@@ -145,7 +145,7 @@ describe("form composition and generic masked inputs", () => {
     expect(actions.type).toBe("toolbar");
     expect(actions.children.map((node) => node.content)).toEqual(["Save", "Cancel", "?"]);
     const visible = mount(tree).scene.snapshot.lines.join("\n");
-    for (const text of ["Policy", "Choose carefully", "Safe", "Full", "Save", "Cancel"]) expect(visible).toContain(text);
+    for (const text of ["Policy", "Lorem ipsum dolor", "Safe", "Full", "Save", "Cancel"]) expect(visible).toContain(text);
     expect(visible).not.toContain("Choices:");
   });
 
@@ -178,7 +178,7 @@ describe("form composition and generic masked inputs", () => {
 
   for (const dimensions of [{ width: 30, height: 10 }, { width: 40, height: 12 }]) {
     test(`${dimensions.width}x${dimensions.height} reserves the focused editor/choices and actions despite enormous metadata`, () => {
-      const prose = "Explanatory text that must not displace editing. ".repeat(1000);
+      const prose = "Lorem ipsum dolor sit amet consectetur elit. ".repeat(1000);
       let overlay = form({ title: prose, details: prose, fields: [
         { name: "model", label: "Model", value: "model-150", hint: prose, options: Array.from({ length: 300 }, (_, index) => ({ label: `Model ${index}`, value: `model-${index}` })) },
         { name: "notes", label: "Notes", value: "editable", multiline: true, hint: prose },
@@ -207,7 +207,7 @@ describe("form composition and generic masked inputs", () => {
   test("full details and hints have an explicit scroll reader and Escape returns without losing edits", async () => {
     const ending = "END OF FULL EXPLANATION";
     const hint = "Full field hint ending";
-    let model = form({ details: "Details paragraph.\n".repeat(100) + ending, fields: [{ name: "name", label: "Name", value: "retained", hint }] });
+    let model = form({ details: "Lorem ipsum dolor.\n".repeat(100) + ending, fields: [{ name: "name", label: "Name", value: "retained", hint }] });
     const host = GTUI.host.memory({ width: 30, height: 10 });
     const ui = new GTUI({ host });
     let cancelled = false;
@@ -386,7 +386,7 @@ describe("form composition and generic masked inputs", () => {
   });
 
   test("masking uses one cell per codepoint with real UTF-16 offsets and no secret in snapshots or debug views", () => {
-    const secret = "a😀e\u0301中\n";
+    const secret = "a😀e\u0301㐂\n";
     const input = GTUI.view.input({ id: "password", value: secret, focus: true, mask: true, caret: secret.length, completions: [{ label: secret }] });
     expect(input.value).toBe(secret);
     expect(JSON.stringify(input)).not.toContain(secret);
@@ -403,9 +403,9 @@ describe("form composition and generic masked inputs", () => {
   });
 
   test("custom masks remain safe and ordinary input wrapping is unchanged", () => {
-    expect(controlInternals.inputRows({ value: "a😀中", mask: "*" }, 10).rows[0].text).toBe("***");
+    expect(controlInternals.inputRows({ value: "a😀㐂", mask: "*" }, 10).rows[0].text).toBe("***");
     expect(controlInternals.inputRows({ value: "abc", mask: "\x1b" }, 10).rows[0].text).toBe("•••");
-    expect(controlInternals.inputRows({ value: "abc", mask: "中" }, 10).rows[0].text).toBe("•••");
+    expect(controlInternals.inputRows({ value: "abc", mask: "㐂" }, 10).rows[0].text).toBe("•••");
     expect(controlInternals.inputRows({ value: "one two", mask: false }, 20).rows[0].text).toBe("one two");
     expect(JSON.stringify(GTUI.view.input({ value: "ordinary" }))).toContain("ordinary");
   });
@@ -429,15 +429,15 @@ describe("form composition and generic masked inputs", () => {
   });
 
   test("masked inputs retain immediate editing, grapheme deletion, vertical movement, and large paste values", () => {
-    const input = GTUI.view.input({ id: "password", value: "a😀中bcdef", mask: true, caret: 4, focus: true });
+    const input = GTUI.view.input({ id: "password", value: "a😀㐂bcdef", mask: true, caret: 4, focus: true });
     const { controls, events } = mount(input, { width: 8, height: 8 });
     controls.handle(key("backspace"));
     expect(events.at(-1)).toMatchObject({ type: "input.change", value: "a😀bcdef", caret: 3 });
     controls.handle(key("down"));
-    expect(events.at(-1)).toMatchObject({ type: "input.change", value: "a😀中bcdef", caret: 8 });
+    expect(events.at(-1)).toMatchObject({ type: "input.change", value: "a😀㐂bcdef", caret: 8 });
     const pasted = "x".repeat(3000);
     controls.handle({ type: "paste", text: pasted });
-    expect(events.at(-1).value).toBe("a😀中" + pasted + "bcdef");
+    expect(events.at(-1).value).toBe("a😀㐂" + pasted + "bcdef");
     expect(events.at(-1).value).not.toContain("[Pasted");
   });
 

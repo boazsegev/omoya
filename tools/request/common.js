@@ -1,4 +1,5 @@
 /** Shared cross-project helpers for the request and resource tools. */
+import Env from "../../lib/env.js";
 
 const DENIED = "Ask the user to permit requests to other agents, or continue without them.";
 
@@ -41,15 +42,18 @@ export async function requireRequest(agent, context, details) {
 export function projectFolder(env, name) {
   const projects = env.settings.projects;
   if (Object.hasOwn(projects, name)) return projects[name].folder;
-  const names = Object.keys(projects).filter((key) => key === "this" || key === projects[key].name);
+  const names = Env.projectNames(projects).map((name) => Env.projectLabel(projects, name));
   throw new Error(`Unknown project ${JSON.stringify(name)}; reachable projects: ${names.join(", ")}.`);
 }
 
 /** Reachable project names for tool descriptions (without exposing folders). */
 export function projectListing(env) {
   const projects = env.settings.projects;
-  return Object.keys(projects).filter((key) => key === "this" || key === projects[key].name).map((name) => {
-    const description = name === "this" ? "your own project" : typeof projects[name].description === "string" ? projects[name].description.trim() : "";
-    return description ? `${name} (${description})` : name;
+  return Env.projectNames(projects).map((name) => {
+    const project = projects[name];
+    let description = typeof project.description === "string" ? project.description.trim() : "";
+    if (name === "this") description ||= "your own project";
+    const label = Env.projectLabel(projects, name);
+    return description ? `${label} — ${description}` : label;
   });
 }

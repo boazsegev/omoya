@@ -1,0 +1,7 @@
+/* Diagrams preserve intrinsic SVG geometry and scroll on narrow screens. */
+.md-diagram { overflow-x: auto; margin-block: 1em; color: var(--fg, #222); }
+.md-diagram > svg { display: block; max-inline-size: none; block-size: auto; margin-block: 0; margin-inline: auto; overflow: visible; }
+.md-diagram-frame { display: block; max-inline-size: none; margin-inline: auto; border: 0; background: transparent; color-scheme: light; }
+/* Load and measure without replacing the existing accessible fallback. */
+.md-diagram-frame-pending { position: absolute; visibility: hidden; pointer-events: none; }
+@media print { .md-diagram { overflow: visible; } }

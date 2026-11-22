@@ -9,9 +9,9 @@ function stubAgent() {
 test("an invalid slash prompt is recalled unchanged after submission", () => {
   const app = createApp(stubAgent(), { sources: {} });
   const initial = app.init().model;
-  const submitted = app.update(initial, { type: "input.submit", value: "/team long prompt\nwith important details" }).model;
+  const submitted = app.update(initial, { type: "input.submit", value: "/team lorem ipsum\ndolor sit amet" }).model;
   const recalled = app.update(submitted, { type: "key", key: "up" }).model;
-  expect(recalled.input.value).toBe("/team long prompt\nwith important details");
+  expect(recalled.input.value).toBe("/team lorem ipsum\ndolor sit amet");
   const restored = app.update(recalled, { type: "key", key: "down" }).model;
   expect(restored.input.value).toBe("");
 });

@@ -10,7 +10,7 @@ import { displayWidth, graphemes, graphemeWidth, wrapRowsGraphemes, wrapWords, w
 describe("displayWidth: grapheme clusters", () => {
   test("ascii, wide CJK, tabs, controls", () => {
     expect(displayWidth("hello")).toBe(5);
-    expect(displayWidth("日本")).toBe(4);
+    expect(displayWidth("㐀㐁")).toBe(4);
     expect(displayWidth("a\tb")).toBe(9);
     expect(displayWidth("\x1b\x07")).toBe(0);
   });

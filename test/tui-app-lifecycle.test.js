@@ -476,7 +476,7 @@ describe("clipboard effects", () => {
 
   test("Cmd+C copies a keyboard selection in logical bidi order", async () => {
     const { memory, ui, running } = await harness();
-    for (const character of "abc שלום") {
+    for (const character of "abc וצלז") {
       memory.send(GTUI.event.key({ key: character, text: character }));
       await tick();
     }
@@ -486,7 +486,7 @@ describe("clipboard effects", () => {
     }
     memory.send(GTUI.event.key({ key: "copy" }));
     await until(() => memory.snapshot().lines.some((line) => line.includes("copied selection")));
-    expect(memory.effects.findLast((entry) => entry.type === "copy")).toMatchObject({ text: "שלום" });
+    expect(memory.effects.findLast((entry) => entry.type === "copy")).toMatchObject({ text: "וצלז" });
     ui.stop();
     await running;
   });

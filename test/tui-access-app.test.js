@@ -114,7 +114,7 @@ test("opening and managing a project preserves the prior agent and does not sile
   await mkdir(target);
   await writeFile(join(target, "ai-settings.json"), JSON.stringify({ providers: { target: { provider: "test", url: "test://script" } } }));
   try {
-    h.ui.dispatch({ type: "input.change", id: "draft", value: "project A draft", caret: 15 });
+    h.ui.dispatch({ type: "input.change", id: "draft", value: "lorem A ipsumxx", caret: 15 });
     h.ui.dispatch({ type: "key", key: "ctrl+x" });
     pick(h.ui, { type: "access.project.select", path: target });
     expect(await until(() => h.app.currentAgent().env.folder === target)).toBe(true);
@@ -131,7 +131,7 @@ test("opening and managing a project preserves the prior agent and does not sile
     pick(h.ui, { type: "agent.switch", agent: h.agent });
     expect(h.app.currentAgent()).toBe(h.agent);
     expect(selected.closed).toBe(false);
-    expect(h.memory.snapshot().lines.join("\n")).toContain("project A draft");
+    expect(h.memory.snapshot().lines.join("\n")).toContain("lorem A ipsumxx");
   } finally { delete Env.settings.projects[target]; await Env.settingsFlush(); await h.close(); }
 });
 

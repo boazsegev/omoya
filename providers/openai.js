@@ -5,6 +5,7 @@
 
 import { NAMES } from "../lib/namespace.js";
 import Context from "../lib/context.js";
+const IMAGE_MIMETYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 const { ContentType, MessageType } = Context;
 
 const LM_STUDIO_URL = "http://localhost:1234/v1";
@@ -118,6 +119,7 @@ export default class OpenAIProvider {
   static provider = {
     label: "OpenAI",
     capabilities: {
+      files: ({ mime, settings }) => IMAGE_MIMETYPES.has(mime) || (mime === "application/pdf" && settings.verify !== "jwt"),
       streaming: true,
       thinking: ["none", "minimal", "low", "medium", "high", "xhigh"],
       // the effort sent when neither the user nor the model names one

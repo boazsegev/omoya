@@ -1,5 +1,5 @@
 /** Fresh login-shell environments for supervised children (namespace-neutral helper). */
-import { spawn } from "node:child_process";
+import { daemonSpawn } from "./daemon-processes.js";
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** Shell bookkeeping keys a dump must not override (the launch sets the child's cwd). */
@@ -12,7 +12,7 @@ const TIMEOUT = 10_000;
  * @param {object} [options] shell/timeout/spawnImpl overrides (tests).
  * @returns {Promise<object|null>} The parsed environment, or null when the shell is unavailable, times out, or answers garbage.
  */
-export function loginEnvironment({ shell = process.env.SHELL || "/bin/sh", timeout = TIMEOUT, spawnImpl = spawn } = {}) {
+export function loginEnvironment({ shell = process.env.SHELL || "/bin/sh", timeout = TIMEOUT, spawnImpl = daemonSpawn } = {}) {
   return new Promise((resolve) => {
     let child;
     // detached: an interactive shell with job control takes the terminal's foreground
@@ -21,7 +21,7 @@ export function loginEnvironment({ shell = process.env.SHELL || "/bin/sh", timeo
     catch { resolve(null); return; }
     let output = "";
     let expired = false;
-    const timer = setTimeout(() => { expired = true; try { child.kill("SIGKILL"); } catch { /* already exited */ } }, timeout);
+    const timer = setTimeout(() => { expired = true; try { process.kill(-child.pid, "SIGKILL"); } catch { try { child.kill("SIGKILL"); } catch { /* already exited */ } } }, timeout);
     child.stdout.on("data", (data) => { output += data; });
     child.once("error", () => { clearTimeout(timer); resolve(null); });
     child.once("close", () => {

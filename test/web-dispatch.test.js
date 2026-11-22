@@ -290,7 +290,7 @@ describe("provider web backends", () => {
         auth: { type: "api_key", token: "sk-test" },
       });
       const handler = AnthropicProvider.provider.capabilities.tools["web-search"].function;
-      const result = await handler({ aiio, args: { query: "  omoya  " } });
+      const result = await handler({ aiio, args: { query: "  lorem ipsum  " } });
       expect(result).toBe("- [One](https://one.test/) — snippet one\n- [Two](https://two.test/) — snippet two");
       const [url, options] = calls[0];
       expect(url).toBe("https://api.anthropic.com/v1/messages");
@@ -301,7 +301,7 @@ describe("provider web backends", () => {
       expect(body.model).toBe("test-model");
       expect(body.max_tokens).toBe(1024);
       expect(body.tools).toEqual([{ type: "web_search_20250305", name: "web_search", max_uses: 3 }]);
-      expect(body.messages).toEqual([{ role: "user", content: expect.stringContaining("omoya") }]);
+      expect(body.messages).toEqual([{ role: "user", content: expect.stringContaining("lorem ipsum") }]);
       expect(body.stream).toBeUndefined();
     } finally {
       restore();
@@ -545,7 +545,7 @@ describe("provider web backends", () => {
         auth: { type: "api_key", token: "oai-test" },
       });
       const handler = OpenAIProvider.provider.capabilities.tools["web-search"].function;
-      const result = await handler({ aiio, args: { query: "omoya" } });
+      const result = await handler({ aiio, args: { query: "lorem ipsum" } });
       expect(result).toBe("OpenAI result");
       const [url, options] = calls[0];
       expect(url).toBe("https://api.openai.com/v1/responses");
@@ -555,7 +555,7 @@ describe("provider web backends", () => {
       expect(body.stream).toBe(true);
       expect(body.tools).toEqual([{ type: "web_search" }]);
       expect(body.tool_choice).toBe("required");
-      expect(JSON.stringify(body.input)).toContain("omoya");
+      expect(JSON.stringify(body.input)).toContain("lorem ipsum");
     } finally {
       restore();
     }
@@ -564,7 +564,7 @@ describe("provider web backends", () => {
   test("OpenAI web-search reaches the Codex backend with its subscription framing", async () => {
     const calls = [];
     const restore = stubFetch(calls, async () => responsesStream([
-      { type: "web_search_call", action: { type: "search", query: "omoya" } },
+      { type: "web_search_call", action: { type: "search", query: "lorem ipsum" } },
       answer("- Codex result"),
     ]));
     try {
@@ -575,7 +575,7 @@ describe("provider web backends", () => {
         settings: { verify: "jwt" },
       });
       const handler = OpenAIProvider.provider.capabilities.tools["web-search"].function;
-      expect(await handler({ aiio, args: { query: "omoya" } })).toBe("- Codex result");
+      expect(await handler({ aiio, args: { query: "lorem ipsum" } })).toBe("- Codex result");
       const [url, options] = calls[0];
       expect(url).toBe("https://chatgpt.com/backend-api/codex/responses");
       expect(options.headers["chatgpt-account-id"]).toBe("acct-1");
@@ -583,7 +583,7 @@ describe("provider web backends", () => {
       const body = JSON.parse(options.body);
       expect(body.store).toBe(false);
       expect(body.instructions).toBe("");
-      expect(JSON.stringify(body.input)).toContain("omoya");
+      expect(JSON.stringify(body.input)).toContain("lorem ipsum");
     } finally {
       restore();
     }

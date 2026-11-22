@@ -797,6 +797,18 @@ See [Requests between projects](#requests-between-projects).
 
 Theme files: each `themes/*.json` file (in the package, extensions, or user folder) and each project `ai-themes/*.json` file holds `{"<name>": {...}}`. These files load only under `themes`.
 
+#### MCP protocol support
+
+Omoya is a zero-dependency MCP client, not an MCP server. It supports the stateless `2026-07-28` protocol over stdio and Streamable HTTP, with legacy initialization fallback. Tools, resources and prompts are available through the `mcp` tool. HTTP calls mirror routing headers and valid `x-mcp-header` parameters; invalid annotated tools are excluded. A header mismatch triggers one catalog refresh and retry.
+
+Catalogs use server TTL hints on demand, not background polling. Missing or invalid TTL means immediately stale. OAuth catalogs are fetched on each use to avoid reusing private results after credentials rotate. Omoya advertises no interactive input capabilities or extensions: MRTR input requests, subscriptions, Tasks, Apps, sampling and roots are not implemented. A result requiring client input produces an explicit error, not a completed tool result. No SDK package is required.
+
+#### MCP process ownership
+
+MCP connections are shared across environments in one Omoya process when the server name, configuration and effective credentials match. OAuth connections also require the same auth-store scope. The first connecting environment supplies the stdio working directory; closing or refreshing another environment releases only its lease. The last environment releases the connection.
+
+For direct `playwright-mcp` and `@playwright/mcp` package launches, Omoya supplies a unique `--user-data-dir` for each MCP child launch (or appends a PID and random launch identifier to an explicit profile path). Independent connections therefore do not compete for one Chrome profile, even inside the same Omoya process. Envs leasing the same pooled MCP connection still share its browser. Attachment, isolated and config-file modes are left unchanged. Launch-specific profiles do not automatically carry logins across reconnects or process restarts; existing profiles are not copied or deleted.
+
 #### MCP sign-in
 
 HTTP MCP sign-in is a manual step. Configure the server under `mcp`, then run `om --mcp-login <name>`. You can also use `/mcp-login <name>` in the terminal app or the browser app's login panel.

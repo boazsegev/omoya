@@ -217,14 +217,14 @@ for (const mode of ["inline", "alt"]) {
 
     test("Block View copies logical text through OSC 52 in both terminal modes", async () => {
       const { agent, input, output, ui, running } = await harness(mode);
-      agent.context.append({ type: 2, content: [{ type: "text", text: "copy שלום" }] });
+      agent.context.append({ type: 2, content: [{ type: "text", text: "copy וצלז" }] });
       input.emit("data", Buffer.from([0x0f])); // Ctrl+O
       await tick();
-      expect(output.bytes()).toContain("םולש"); // visual order
+      expect(output.bytes()).toContain("זלצו"); // visual order
       input.emit("data", Buffer.from("c"));
       await until(() => output.bytes().includes("\x1b]52;c;"));
       const match = /\x1b\]52;c;([^\x07]+)\x07/.exec(output.bytes());
-      expect(Buffer.from(match?.[1] ?? "", "base64").toString("utf8")).toBe("copy שלום");
+      expect(Buffer.from(match?.[1] ?? "", "base64").toString("utf8")).toBe("copy וצלז");
       input.emit("data", Buffer.from([0x1b])); // Block View owns Escape
       await tick();
       const afterClose = output.chunks.length;

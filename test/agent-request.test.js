@@ -101,7 +101,7 @@ describe("Agent.request", () => {
     expect(Object.keys(agent.context.settings.contacts)).toEqual([address]);
     const id = responder.context.id;
     await responder.close();
-    await expect(agent.request({ to: address, prompt: "x", safe: true })).rejects.toThrow(/only to new:/);
+    expect(await agent.request({ to: address, prompt: "x", safe: true, model: "p/ignored" })).toBe(address);
     const [first, second] = await Promise.all([agent.request({ to: address, prompt: "again", safe: false, model: agent.model }), agent.request({ to: address, prompt: "and again", model: null })]);
     expect([first, second]).toEqual([address, address]);
     const resumed = env.agents().filter((candidate) => candidate.context.id === id);
@@ -110,7 +110,7 @@ describe("Agent.request", () => {
     expect(resumed[0].contacts.length).toBe(1);
   });
 
-  test("inert creation options on a contact are ignored, but changed safety/model options are refused", async () => {
+  test("creation options on a contact are ignored without changing its model or permissions", async () => {
     const { env, agent } = await caller();
     const address = await agent.request({ to: "new:options@this", prompt: "start" });
     const responder = responderOf(env, agent);
@@ -124,9 +124,11 @@ describe("Agent.request", () => {
     }
     expect(lastRequest(responder)).toContain('next {"safe":false,"model":"p/m"}');
     for (const options of [{ safe: true }, { model: "p/different" }, { safe: false, model: "p/different" }]) {
-      await expect(agent.request({ to: address, prompt: "must not deliver", ...options })).rejects.toThrow(/only to new:/);
+      expect(await agent.request({ to: address, prompt: "delivered with ignored options", ...options })).toBe(address);
     }
-    expect(lastRequest(responder)).not.toContain("must not deliver");
+    expect(lastRequest(responder)).toContain("delivered with ignored options");
+    expect(responder.model).toBe(agent.model);
+    expect(responder.can.write).toBe(agent.can.write);
     expect(lastRequest(responder)).not.toBe(before);
   });
 
@@ -195,7 +197,7 @@ describe("request tool", () => {
     expect((await requestTool({ to: agent.contacts[0], prompt: "follow-up", model: false }, { agent })).result).toMatch(/^Sent to/);
     expect((await requestTool({ to: agent.contacts[0], prompt: "follow-up", model: null }, { agent })).result).toMatch(/^Sent to/);
     expect((await requestTool({ to: agent.contacts[0], prompt: "follow-up", model: agent.model }, { agent })).result).toMatch(/^Sent to/);
-    await expect(requestTool({ to: agent.contacts[0], prompt: "no", safe: true }, { agent })).rejects.toThrow(/only to new:/);
+    expect((await requestTool({ to: agent.contacts[0], prompt: "follow-up", safe: true, model: "p/ignored" }, { agent })).result).toMatch(/^Sent to/);
     expect((await requestTool({ to: "flagged@this", new: true, prompt: "hi" }, { agent })).result).toMatch(/^Sent to flagged@this\./);
     expect((await requestTool({ to: "named@this", new: "named", prompt: "hi" }, { agent })).result).toMatch(/^Sent to named@this\./);
     expect((await requestTool({ to: "full@this", new: "full@this", prompt: "hi" }, { agent })).result).toMatch(/^Sent to full@this\./);

@@ -13,32 +13,32 @@ import { createInlineTerminalRenderer, inlineHostInternals } from "../lib/app/gt
 import { createTranscriptProjector } from "../lib/app/tui/transcript.js";
 import { TerminalScreen } from "./terminal-screen.js";
 
-const ANSWER = `Here's a curated list of the **top 10 best hamburger spots in and around Soho, London**, based on reviews, awards, and food critic roundups (Time Out, Hardens, National Burger Awards, etc.):
+const ANSWER = `Lorem ipsum dolor sit amet, **consectetur adipiscing elit**, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat:
 
-| # | Restaurant | Address | Why it's notable |
+| # | Lorem ipsum | Dolor sit | Amet consectetur |
 |---|---|---|---|
-| 1 | **Bleecker Burger – Soho** | 33 Old Compton St, W1D 5JU | Winner of National UK Burger of the Year (2020); NYC-style smashburgers, hugely hyped since opening in Soho in 2025 |
-| 2 | **Patty & Bun – Kingly Street** | 26 Kingly St, W1B 5QD | A London burger institution; the "Ari Gold" cheeseburger is a cult favourite |
-| 3 | **Burger & Beyond – Soho** | 10 Old Compton St, W1D 4TF | Known for the indulgent "Bougie Burger" — rich, char-heavy smash patties |
-| 4 | **Honest Burgers – Meard Street** | 4a Meard St, W1F 0EF | British beef burgers with rosemary chips; consistently reliable quality |
-| 5 | **MEATliquor W1** | 37-38 Margaret St, W1G 0JF | Dirty, indulgent US-diner-style burgers in a moody, late-night setting (short walk from Soho via Oxford Circus) |
+| 1 | **Lorem ipsum – dolor** | Lorem ipsum dolor | Lorem ipsum dolor sit amet (lorem); consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua |
+| 2 | **Dolor & Sit – Amet** | Dolor sit amet et | Ut enim ad minim veniam; quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat |
+| 3 | **Amet & Lorem – Ipsum** | Amet lorem ipsum | Duis aute irure dolor in reprehenderit — in voluptate velit esse cillum dolore eu fugiat nulla pariatur |
+| 4 | **Ipsum Dolor – Sit Amet** | Ipsum dolor amet | Excepteur sint occaecat cupidatat non proident; sunt in culpa qui officia deserunt mollit anim id est laborum |
+| 5 | **Lorem Ipsum** | Lorem dolor sit amet | Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium (totam rem aperiam) |
 
-**A few honourable mentions** just outside strict "Soho" boundaries but very close by:
-- **Hanbaagaasuuteeki** (Victoria) — Time Out's #1 pick overall, Asian-inspired smashburgers.
-- **The Plimsoll** (Finsbury Park) — Time Out's #2, a standout Dexter beef cheeseburger, though further afield.
+**Lorem ipsum dolor** sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt:
+- **Loremipsumdolor** (Ipsum) — Lorem ipsum #1 dolor sit amet, consectetur adipiscing elit.
+- **Dolor Ipsum** (Lorem) — Lorem ipsum #2, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.
 
-**Tips:**
-- Old Compton Street is now a genuine "burger row" — Bleecker and Burger & Beyond sit almost opposite each other.
-- Prices generally range from about £9 (smash-style) up to £16–18 for the more "gourmet" builds.
+**Lorem:**
+- Lorem ipsum dolor sit amet — consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.
+- Ut enim ad minim veniam 9 (lorem-ipsum) dolor sit amet 16–18, consectetur adipiscing elit.
 
-Want me to save this as a note or research file for later reference (e.g., for trip planning), or dig deeper into any specific one (menu, hours, reservations)?
+Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua (lorem, ipsum, dolor), ut enim ad minim veniam quis nostrud exercitation ullamco laboris?
 `;
 
 const SIZES = [[40, 12], [60, 8], [80, 20], [100, 30], [120, 45]];
 const theme = createTheme();
 const plain = (rows) => rows.map((line) => line.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").trimEnd());
 const blocks = (text, open = false) => [
-  { type: "user", text: "top 10 burgers in soho", group: "message", section: "User", ordinal: 0 },
+  { type: "user", text: "lorem ipsum dolor sit", group: "message", section: "User", ordinal: 0 },
   { type: "text", text, open, group: "message", section: "Text", ordinal: 1 },
 ];
 const root = (items, offset = 0) => GTUI.view.column({}, [

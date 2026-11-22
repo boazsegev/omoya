@@ -311,7 +311,7 @@ describe("agent adapter: the question bridge", () => {
     const env = await testEnv({ providers: { p: { provider: "test", url: "test://script", models: { m: {}, "ui-response": {} } } } });
     await toolsLoad(env, { dirs: ["./tools"] });
     const io = scriptedIO([
-      [{ type: "start" }, ...TOOLCALL(0, "c1", "worker-create", { workers: [{ name: "ui-response-demo", description: "UI response demonstrator", model: "p/ui-response" }], prompt: "Reply with the child-worker UI demonstration." }), { type: "done" }],
+      [{ type: "start" }, ...TOOLCALL(0, "c1", "worker-create", { workers: [{ name: "ui-response-demo", description: "Lorem ipsum dolor", model: "p/ui-response" }], prompt: "Lorem ipsum dolor sit amet." }), { type: "done" }],
       [{ type: "start" }, ...TEXT(0, "worker started"), { type: "done" }],
     ]);
     const agent = await Agent.create({ env, model: "p/m", context: [], createIO: () => io });
@@ -343,7 +343,7 @@ describe("agent adapter: the question bridge", () => {
     const env = await testEnv({ providers: { p: { provider: "test", url: "test://script", models: { m: {} } } } });
     await toolsLoad(env, { dirs: ["./tools"] });
     const io = scriptedIO([
-      [{ type: "start" }, ...TOOLCALL(0, "c1", "worker-create", { workers: [{ name: "reviewer" }], prompt: "You are a reviewer. Inspect the task and report findings." }), { type: "done" }],
+      [{ type: "start" }, ...TOOLCALL(0, "c1", "worker-create", { workers: [{ name: "reviewer" }], prompt: "Lorem ipsum dolor sit amet, consectetur adipiscing elit." }), { type: "done" }],
       [{ type: "start" }, ...TEXT(0, "worker started"), { type: "done" }],
     ]);
     const agent = await Agent.create({ env, model: "p/m", context: [], createIO: () => io });
@@ -375,7 +375,7 @@ describe("agent adapter: the question bridge", () => {
     const env = await testEnv();
     await toolsLoad(env, { dirs: ["./tools"] });
     const io = scriptedIO([
-      [{ type: "start" }, ...TOOLCALL(0, "c1", "worker-create", { workers: [{ name: "timed-out-reviewer" }], prompt: "You are a reviewer. Inspect the task and report findings." }), { type: "done" }],
+      [{ type: "start" }, ...TOOLCALL(0, "c1", "worker-create", { workers: [{ name: "timed-out-reviewer" }], prompt: "Lorem ipsum dolor sit amet, consectetur adipiscing elit." }), { type: "done" }],
       [{ type: "start" }, ...TEXT(0, "continued without a worker"), { type: "done" }],
     ]);
     const agent = await Agent.create({ env, model: "p/m", context: [], createIO: () => io });

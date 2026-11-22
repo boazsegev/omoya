@@ -72,7 +72,7 @@ test("name remains assignable without silently changing the stable id", () => {
   expect(context.id).toBe("first");
 });
 
-for (const name of ["two words", "two  spaces", "tab\tseparated", "line\nbreak", "nonbreaking\u00a0space", "unicode 日本語"]) {
+for (const name of ["two words", "two  spaces", "tab\tseparated", "line\nbreak", "nonbreaking\u00a0space", "unicode 㐀㐁㐂"]) {
   test(`session rename preserves whitespace through persistence: ${JSON.stringify(name)}`, () => temporarySessions((dir) => {
     const context = new Context({ id: "first", dir, origin: "original", messages: [message] });
     context.flush();

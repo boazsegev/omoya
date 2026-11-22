@@ -985,7 +985,7 @@ function webTools(wire = apiWire) {
     "web-fetch": { function: async ({ aiio, args, signal, deadline }) => {
       if (!anthropicHosted(aiio)) return undefined;
       const url = String(args?.url ?? "").trim();
-      if (url === "") return undefined;
+      if (url === "" || /^file:\/\//i.test(url)) return undefined;
       return serverToolRequest(aiio, wire, WEB_FETCH_TOOL,
         `Fetch ${url} and answer with the page's main content as clean Markdown, preserving its headings and links.`,
         { signal, deadline });
@@ -998,6 +998,7 @@ export default class AnthropicProvider {
   static provider = {
     label: "Anthropic (Claude)",
     capabilities: {
+      files: ({ mime }) => IMAGE_MIMETYPES.has(mime) || mime === "application/pdf" || isTextLike(mime),
       streaming: true,
       thinking: THINKING_MODES,
       tools: webTools(),

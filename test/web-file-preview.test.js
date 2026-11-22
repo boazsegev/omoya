@@ -6,7 +6,7 @@ import { projectFiles } from "../lib/app/web/project-files.js";
 test("file previews detect prioritized languages and extensionless shebangs", () => {
   for (const [name, kind] of Object.entries({ "a.json": "json", "a.css": "css", "a.mjs": "javascript", "a.tsx": "typescript", "a.py": "python", "a.h": "c", "a.H": "c", "a.hpp": "cpp", "a.h++": "cpp", "a.cpp": "cpp", "makefile": "makefile", "Makefile": "makefile", "GNUmakefile": "makefile", ".gitignore": "ignore", ".clang-format": "yaml", ".custom": "plaintext", ".config.json": "json", "a.zig": "zig", "a.rb": "ruby", "a.sh": "bash", "a.HTML": "html", "a.md": "markdown" })) expect(filePreviewKind(name)).toBe(kind);
   for (const [line, kind] of [["#!/usr/bin/env -S python3 -u", "python"], ["#!/bin/bash", "bash"], ["#!/usr/bin/env node", "javascript"], ["#!/usr/bin/ruby", "ruby"]]) expect(filePreviewKind("script", line)).toBe(kind);
-  expect(filePreviewKind("image.png", "#!/bin/bash")).toBeNull();
+  for (const name of ["image.png", "photo.JPG", "image.gif", "image.webp", "image.svg", "image.avif", "image.ico", "image.bmp"]) expect(filePreviewKind(name)).toBe("image");
   expect(filePreviewKind("script", "echo hello")).toBeNull();
   expect(filePreviewKind(".binary", "binary\0data")).toBeNull();
   expect(filePreviewKind(".DS_Store")).toBeNull();

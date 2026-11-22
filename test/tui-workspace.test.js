@@ -64,7 +64,7 @@ async function busyAgent(env, { contextId } = {}) {
     return emitScript([{ type: "text_start", contentIndex: 0 }, { type: "text_delta", contentIndex: 0, text: "done" }, { type: "text_end", contentIndex: 0 }, { type: "done", stopReason: "end_turn" }], callbacks, _io.context);
   });
   const agent = await env.agentCreate({ model: "workspace/alpha", createIO: () => io, contextId });
-  agent.context.append(Context.messageUser("hold this request"));
+  agent.context.append(Context.messageUser("lorem ipsum dolor"));
   const running = agent.run();
   await ready;
   return { agent, io, async finish() { release(); await running; } };
@@ -121,8 +121,8 @@ describe("TUI workspace project lifecycle", () => {
     expect(Env.settings.projects[gamma].groups).toEqual({ new: true });
     workspace.pin(gamma, false);
     expect(Env.settings.projects[gamma]).toBeUndefined();
-    workspace.describe(gamma, "pins on describe");
-    expect(workspace.projects().find((item) => item.path === gamma)).toMatchObject({ pinned: true, open: false, description: "pins on describe", groups: [] });
+    workspace.describe(gamma, "lorem ipsum dolor");
+    expect(workspace.projects().find((item) => item.path === gamma)).toMatchObject({ pinned: true, open: false, description: "lorem ipsum dolor", groups: [] });
     workspace.pin(beta, false);
     expect(Env.settings.projects[beta]).toBeUndefined();
   }));
@@ -373,13 +373,13 @@ describe("TUI workspace saved sessions", () => {
     await writeFile(join(alpha, NAMES.projectSettings), JSON.stringify({ sessions }));
     own(await Env.open(alpha));
     const saved = await other.agentCreate({ contextId: "offline" });
-    saved.context.append(Context.messageUser("offline history"));
+    saved.context.append(Context.messageUser("lorem ipsum"));
     await saved.close();
     const local = new Context({ id: "local", dir: sessions, origin: alpha });
-    local.append(Context.messageUser("local history"));
+    local.append(Context.messageUser("dolor ipsum"));
     await local.close();
     const foreign = new Context({ id: "foreign", dir: sessions, origin: resolve(".") });
-    foreign.append(Context.messageUser("foreign history"));
+    foreign.append(Context.messageUser("amet ipsum"));
     await foreign.close();
     const records = await workspace.sessions();
     expect(records.filter((record) => record.id === "local")).toHaveLength(1);
@@ -404,7 +404,7 @@ describe("TUI workspace saved sessions", () => {
     await writeFile(join(alpha, NAMES.projectSettings), JSON.stringify({ sessions }));
     const canonical = own(await Env.open(alpha));
     const borrowed = await canonical.agentCreate({ contextId: "borrowed" });
-    borrowed.context.append(Context.messageUser("keep saved history"));
+    borrowed.context.append(Context.messageUser("lorem ipsum dolor"));
     borrowed.context.flush();
     let record = (await workspace.sessions()).find((item) => item.id === "borrowed");
     expect(record.env).toBe(env);
@@ -417,7 +417,7 @@ describe("TUI workspace saved sessions", () => {
     record = (await workspace.sessions()).find((item) => item.id === "borrowed");
     const [first, second] = await Promise.all([workspace.resume(record), workspace.resume(record)]);
     expect(first).toBe(second);
-    expect(first.context.messages()).toContainEqual(Context.messageUser("keep saved history"));
+    expect(first.context.messages()).toContainEqual(Context.messageUser("lorem ipsum dolor"));
     expect(await readFile(record.file, "utf8")).toBe(oldFile);
     await workspace.close();
     expect(first.closed).toBe(true);
@@ -425,7 +425,7 @@ describe("TUI workspace saved sessions", () => {
 
   test("resuming does not close a current busy Agent and deleting refuses busy saved owners", async () => fixture(async ({ env, workspace }) => {
     const saved = await env.agentCreate({ contextId: "saved" });
-    saved.context.append(Context.messageUser("saved history"));
+    saved.context.append(Context.messageUser("ipsum dolor"));
     await saved.close();
     const busy = await busyAgent(env, { contextId: "running" });
     busy.agent.context.flush();

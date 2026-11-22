@@ -33,7 +33,7 @@ describe("published tool catalog Markdown", () => {
 
   test("renders tool headings and prose as Markdown while retaining JSON code blocks", () => {
     const html = renderMarkdown(toolCatalogText(new Map([[reader.name, reader]])));
-    expect(html).toContain("<h2><code>read</code></h2>");
+    expect(html).toMatch(/<h2\b[^>]*><code>read<\/code><\/h2>/);
     expect(html).toContain("<strong>files</strong>");
     expect(html).toContain("<pre");
     expect(html).toContain("inputSchema");

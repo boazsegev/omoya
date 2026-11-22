@@ -191,6 +191,9 @@ export async function executeFile(name, input = {}, context) {
     const numericTo = typeof to === "string" && /^-?\d+$/.test(to) ? Number(to) : to;
     if (to === false || to === null || to === "" || to === "false" || Number.isSafeInteger(numericTo) && numericTo < Number(input.target.from)) input = { ...input, target: { ...input.target, to: 0 } };
   }
+  if (name === "file-read" && [true, false, "true", "false"].includes(input?.binary)) {
+    input = { ...input, binary: input.binary === true || input.binary === "true" ? "force" : "auto" };
+  }
   const args = normalize(input, fileDescriptions()[name].inputSchema, name);
   if (name === "file-edit") for (const edit of args.edits) {
     validateText(edit.oldText);

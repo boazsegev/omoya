@@ -44,7 +44,7 @@ const { MessageType, ContentType, mimeOf, contentIndexer } = Context;
 const metadata = {
   label: "Ollama",
   // /api/chat `think`: false, or the low/medium/high levels it defines
-  capabilities: { tools: true, thinking: ["none", "low", "medium", "high"], streaming: true },
+  capabilities: { files: ({ mime }) => ["image/png", "image/jpeg", "image/gif", "image/webp"].includes(mime), tools: true, thinking: ["none", "low", "medium", "high"], streaming: true },
 };
 
 /** One-shot catalog request: no parked keep-alive socket holds the process open. */

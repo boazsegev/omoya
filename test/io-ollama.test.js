@@ -66,6 +66,7 @@ describe("Ollama metadata surface", () => {
     expect(ollama.provider.name).toBe("ollama");
     expect(typeof ollama.provider.label).toBe("string");
     expect(ollama.provider.capabilities).toEqual({
+      files: expect.any(Function),
       tools: true,
       thinking: ["none", "low", "medium", "high"],
       streaming: true,

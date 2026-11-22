@@ -25,7 +25,7 @@ describe("active-agent menu snapshots", () => {
   });
   test("reads Env once, groups children after their parent, and preserves duplicate names by identity", () => {
     const alpha = agent("alpha");
-    const alphaFirst = agent("same", alpha, { busy: true, description: "First child." });
+    const alphaFirst = agent("same", alpha, { busy: true, description: "Lorem ipsum." });
     const alphaSecond = agent("same", alpha);
     const beta = agent("beta");
     let reads = 0;
@@ -39,7 +39,7 @@ describe("active-agent menu snapshots", () => {
     expect(items.filter((item) => item.value?.type === "agent.switch")).toEqual([
       expect.objectContaining({ label: "alpha", role: "menu.text menu.current" }),
       expect.objectContaining({ label: "  same" }),
-      expect.objectContaining({ label: "  same | 🟠 working", preview: { type: "agent-description", description: "First child." } }),
+      expect.objectContaining({ label: "  same | 🟠 working", preview: { type: "agent-description", description: "Lorem ipsum." } }),
       expect.objectContaining({ label: "beta" }),
     ]);
   });
@@ -167,11 +167,11 @@ describe("active-agent menu snapshots", () => {
   });
 
   test("shows a highlighted agent description at the menu top right only", () => {
-    const overlay = previewMenu(openMenu("Menu", [{ kind: "action", label: "worker", preview: { type: "agent-description", description: "Owns the database." } }]), { type: "agent-description", description: "Owns the database." });
+    const overlay = previewMenu(openMenu("Menu", [{ kind: "action", label: "worker", preview: { type: "agent-description", description: "Lorem ipsum dolor." } }]), { type: "agent-description", description: "Lorem ipsum dolor." });
     const scene = layoutView(overlayView(overlay, []), { width: 80, height: 20 });
-    expect(scene.snapshot.lines[1]).toContain("Owns the database.");
+    expect(scene.snapshot.lines[1]).toContain("Lorem ipsum dolor.");
     const plain = layoutView(overlayView(openMenu("Menu", [{ kind: "action", label: "worker" }]), []), { width: 80, height: 20 });
-    expect(plain.snapshot.lines.join("\n")).not.toContain("Owns the database.");
+    expect(plain.snapshot.lines.join("\n")).not.toContain("Lorem ipsum dolor.");
   });
 });
 
@@ -181,18 +181,18 @@ describe("agents of several open Envs", () => {
     const { join, resolve } = await import("node:path");
     const { default: Env } = await import("../lib/env.js");
     const root = resolve(mkdtempSync("./ai-tmp/tui-projects-"));
-    for (const name of ["iodine", "fio"]) mkdirSync(join(root, name));
-    const iodine = await Env.open(join(root, "iodine"));
-    const fio = await Env.open(join(root, "fio"));
-    const bug = await fio.agentCreate({ name: "bug" });
-    const main = await iodine.agentCreate({ name: "main" });
-    const options = activeAgentMenuOptions(iodine, main);
-    expect(options.map(({ name }) => name)).toEqual(["iodine/main", "fio/bug"]);
-    expect(buildMenuItems({ agents: options }).filter((item) => item.value?.type === "agent.switch").map((item) => item.label)).toEqual(["iodine/main", "fio/bug"]);
+    for (const name of ["lorem", "ipsum"]) mkdirSync(join(root, name));
+    const lorem = await Env.open(join(root, "lorem"));
+    const ipsum = await Env.open(join(root, "ipsum"));
+    const bug = await ipsum.agentCreate({ name: "bug" });
+    const main = await lorem.agentCreate({ name: "main" });
+    const options = activeAgentMenuOptions(lorem, main);
+    expect(options.map(({ name }) => name)).toEqual(["lorem/main", "ipsum/bug"]);
+    expect(buildMenuItems({ agents: options }).filter((item) => item.value?.type === "agent.switch").map((item) => item.label)).toEqual(["lorem/main", "ipsum/bug"]);
     await bug.close();
-    await fio.close();
-    expect(activeAgentMenuOptions(iodine, main).map(({ name }) => name)).toEqual(["main"]);
+    await ipsum.close();
+    expect(activeAgentMenuOptions(lorem, main).map(({ name }) => name)).toEqual(["main"]);
     await main.close();
-    await iodine.close();
+    await lorem.close();
   });
 });

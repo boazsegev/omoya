@@ -1,6 +1,6 @@
 ---
 name: programming-javascript
-description: "This skill should be used when writing, reviewing, or refactoring JavaScript or TypeScript code for Node, Bun or other runtimes: language idioms, async correctness, TypeScript strictness, performance, and untrusted-input safety; not browser DOM/CSS or MCP protocol specifics."
+description: Use when writing, reviewing, or refactoring JavaScript or TypeScript code.
 ---
 
 # Programming JavaScript

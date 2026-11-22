@@ -382,7 +382,7 @@ describe("the content path-traversal policy", () => {
     expect(findTraversal("type C:\\Windows\\win.ini").map((v) => v.token)).toEqual(["C:\\Windows\\win.ini"]);
     expect(findTraversal("#!/usr/bin/env bash\nls ./")).toEqual([]); // shebang exempt
     expect(findTraversal("#!/usr/bin/env bash\ncat /etc/passwd")).toHaveLength(1); // line 2 is not
-    expect(findTraversal("// a comment\nconst u = \"https://x.io/y\";")).toEqual([]);
+    expect(findTraversal("// a comment\nconst u = \"https://example.test/y\";")).toEqual([]);
     expect(findTraversal("see ./lib/env.js and test/fixtures/legacy-tools/read.js")).toEqual([]);
   });
 

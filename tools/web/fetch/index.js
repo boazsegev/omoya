@@ -1,7 +1,9 @@
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { BROWSER_HEADERS, fetchWithConnectTimeout, webRateSettings, webBudgetMs, __resetWebRateForTests, rateEnter } from "../shared.js";
+
+import { localFetchPath, readLocalFetch } from "./local.js";
 
 const DEFAULT_LIMITS = Object.freeze({
   timeout: 20_000,
@@ -55,6 +57,18 @@ export function __resetPackageFetchForTests() {
  */
 export async function packageFetch(args, context = {}, options = {}) {
   const limits = readLimits(context.env?.settings?.web?.fetch, options.limits);
+  if (localFetchPath(args?.url) !== undefined) {
+    const bytes = await readLocalFetch(args.url, context, limits.maxBytes);
+    const extension = extname(localFetchPath(args.url)).toLowerCase();
+    const types = { ".html": "text/html", ".htm": "text/html", ".xhtml": "application/xhtml+xml", ".json": "application/json", ".md": "text/markdown", ".txt": "text/plain", ".csv": "text/csv", ".xml": "application/xml" };
+    const mediaType = types[extension];
+    if (!mediaType) throw actionableError("web-fetch unsupported local file type", "media");
+    // A virtual URL keeps relative links agent-relative without exposing host paths.
+    const base = new URL(`file:///${localFetchPath(args.url).split("/").map(encodeURIComponent).join("/")}`);
+    const rendered = await renderBody({ text: new TextDecoder().decode(bytes), mediaType }, base,
+      { ...options, isReadabilityEnabled: readReadabilitySetting(context.env?.settings?.web) });
+    return renderEnvelope(makeEntry(args.url, args.url, {}, rendered, options.now ?? (() => new Date())), limits.maxCharacters);
+  }
   const clock = typeof options.now === "function" ? options.now : () => new Date();
   const fetchImpl = options.fetch ?? globalThis.fetch;
   if (typeof fetchImpl !== "function") {

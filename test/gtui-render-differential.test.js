@@ -12,7 +12,7 @@ const textRows = (buffer) => Array.from({ length: buffer.h }, (_, y) => buffer.r
 test("renderDiff randomized differential reproduces the target screen", () => {
   let seed = 0xdecafbad;
   const random = () => (seed = (seed * 1664525 + 1013904223) >>> 0);
-  const glyphs = ["a", "b", " ", " ", "日", "🟠"], urls = [null, "https://a.test", "https://b.test"];
+  const glyphs = ["a", "b", " ", " ", "㐀", "🟠"], urls = [null, "https://a.test", "https://b.test"];
   for (let sample = 0; sample < 200; sample++) {
     const before = createBuffer(12, 5), after = createBuffer(12, 5);
     // Advance by glyph width like layout does: a wide glyph's continuation

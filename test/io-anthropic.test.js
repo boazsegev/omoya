@@ -53,6 +53,7 @@ describe("anthropic provider: construction and metadata", () => {
     expect(typeof Protocol.provider.label).toBe("string"); // the label text is content
     // native thinking modes; the proven server web tools are its provider tools
     expect(Protocol.provider.capabilities).toEqual({
+      files: expect.any(Function),
       streaming: true,
       thinking: ["none", "low", "medium", "high", "xhigh", "max"],
       tools: { "web-search": { function: expect.any(Function) }, "web-fetch": { function: expect.any(Function) } },
@@ -656,31 +657,31 @@ describe("anthropic provider: models(), testConnection(), reportPlanUsage()", ()
     const io = aiio({ context: { set planUsage(u) { reported = u; } } });
     const conn = new Protocol(URL, io);
     // The unified-*-reset headers are UNPUBLISHED: observed captures are
-    // bare Unix epoch SECONDS (e.g. 1774933200), some deployments epoch
+    // bare Unix epoch SECONDS (e.g. 1800000000), some deployments epoch
     // ms — unlike the documented anthropic-ratelimit-*-reset family
     // (RFC 3339, see the families test above). The provider passes the
     // raw value through; the shared format layer (resetAtMs) normalizes
     // the unit for display.
     conn.reportPlanUsage(new Headers({
       "anthropic-ratelimit-unified-5h-status": "allowed",
-      "anthropic-ratelimit-unified-5h-utilization": "0.018416969696969696",
-      "anthropic-ratelimit-unified-5h-reset": "1789755600",
-      "anthropic-ratelimit-unified-7d-utilization": "0.4231",
-      "anthropic-ratelimit-unified-7d-reset": "1790294400000",
+      "anthropic-ratelimit-unified-5h-utilization": "0.0125",
+      "anthropic-ratelimit-unified-5h-reset": "1800000000",
+      "anthropic-ratelimit-unified-7d-utilization": "0.425",
+      "anthropic-ratelimit-unified-7d-reset": "1900000000000",
     }), io);
     expect(reported).toMatchObject({ quotas: {
-      "5h": { total: 100, reset: "1789755600", windowSeconds: 18000 },
-      "7d": { total: 100, reset: "1790294400000", windowSeconds: 604800 },
+      "5h": { total: 100, reset: "1800000000", windowSeconds: 18000 },
+      "7d": { total: 100, reset: "1900000000000", windowSeconds: 604800 },
     } });
-    expect(reported.quotas["5h"].used).toBeCloseTo(1.8416969696969696);
-    expect(reported.quotas["5h"].remaining).toBeCloseTo(98.15830303030303);
-    expect(reported.quotas["7d"].used).toBeCloseTo(42.31);
-    expect(reported.quotas["7d"].remaining).toBeCloseTo(57.69);
+    expect(reported.quotas["5h"].used).toBeCloseTo(1.25);
+    expect(reported.quotas["5h"].remaining).toBeCloseTo(98.75);
+    expect(reported.quotas["7d"].used).toBeCloseTo(42.5);
+    expect(reported.quotas["7d"].remaining).toBeCloseTo(57.5);
     // ...and both epoch shapes normalize to their moment through the
     // shared format layer (resetAtMs) — a countdown, never a verbatim number.
-    expect(resetAtMs(reported.quotas["5h"].reset)).toBe(1789755600000); // epoch s -> ms
-    expect(resetAtMs(reported.quotas["7d"].reset)).toBe(1790294400000); // epoch ms pass-through
-    expect(resetAtMs(reported.quotas["7d"].reset)).toBe(resetAtMs(new Date(1790294400000).toISOString()));
+    expect(resetAtMs(reported.quotas["5h"].reset)).toBe(1800000000000); // epoch s -> ms
+    expect(resetAtMs(reported.quotas["7d"].reset)).toBe(1900000000000); // epoch ms pass-through
+    expect(resetAtMs(reported.quotas["7d"].reset)).toBe(resetAtMs(new Date(1900000000000).toISOString()));
   });
 
   test("reportPlanUsage: an OAuth response's unified windows and a request's own ratelimit-* families combine into one report", () => {

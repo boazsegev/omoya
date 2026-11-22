@@ -2,7 +2,7 @@
 /** Library-free POSIX supervisor: every Web launch and job scan is a new Bun process. */
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawn } from "node:child_process";
+import { daemonSpawn, daemonStop } from "./daemon-processes.js";
 import { createEnvironment } from "./daemon-env.js";
 
 const NAME = basename(process.argv[1] ?? "") || "daemon";
@@ -73,16 +73,14 @@ async function projects() {
 
 let stopping = false;
 const waits = new Set();
-const children = new Set();
+
 /** First signal stops waits and asks every tracked child to exit; a repeated signal re-sends SIGTERM so a child that is still draining can escalate (Web: second request aborts). */
 function stop() {
   if (!stopping) {
     stopping = true;
     for (const endWait of [...waits]) endWait();
   }
-  for (const child of children) {
-    try { process.kill(-child.pid, "SIGTERM"); } catch { /* already exited */ }
-  }
+  daemonStop();
 }
 function pause(ms) {
   if (stopping) return Promise.resolve();
@@ -97,12 +95,12 @@ async function launch(file, args, cwd, { capture = false } = {}) {
   const env = await environment.childEnv();
   if (stopping) return { code: 0, signal: "SIGTERM", output: "" };
   return new Promise((done) => {
-    const child = spawn(file, args, { cwd, env: { ...env, PWD: cwd }, stdio: capture ? ["ignore", "pipe", "inherit"] : "inherit", detached: true });
+    const child = daemonSpawn(file, args, { cwd, env: { ...env, PWD: cwd }, stdio: capture ? ["ignore", "pipe", "inherit"] : "inherit", detached: true });
     let output = "";
     if (capture) child.stdout.on("data", (data) => { output += data; });
-    children.add(child);
+
     child.once("error", (error) => log(`${file}: ${error.message}`));
-    child.once("close", (code, signal) => { children.delete(child); done({ code, signal, output }); });
+    child.once("close", (code, signal) => { done({ code, signal, output }); });
   });
 }
 
@@ -151,6 +149,5 @@ if (options.help) {
   process.on("SIGTERM", stop);
   await environment.prime();
   await Promise.all([run(), checks()]);
-  // Detached process groups can contain subprocesses after their direct child exits.
-  // Do not signal unowned PIDs: only still-tracked groups are stopped above.
+  // Owned groups are reaped at leader exit; shutdown has a bounded grace period.
 }

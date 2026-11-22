@@ -15,17 +15,17 @@ test("menu search indexes nested action rows without crowding the empty-query ro
 });
 
 test("menu search matches every whitespace-separated term across searchable fields", () => {
-  const session = { kind: "action", label: "fix the build", note: "Saved sessions › demo" };
-  for (const query of ["build fix", "fix   build", "demo build", "   "]) {
+  const session = { kind: "action", label: "lorem sit ipsum", note: "Saved sessions › demo" };
+  for (const query of ["ipsum lorem", "lorem   ipsum", "demo ipsum", "   "]) {
     expect(filteredMenu({ query }, { items: [session] })).toEqual([session]);
   }
-  expect(filteredMenu({ query: "build missing" }, { items: [session] })).toEqual([]);
+  expect(filteredMenu({ query: "ipsum missing" }, { items: [session] })).toEqual([]);
 });
 
 test("menu search stops converting fields after a term matches", () => {
   let conversions = 0;
-  const item = { kind: "action", label: "Needle in the label", note: { toString() { conversions++; return "later field"; } } };
-  expect(filteredMenu({ query: "needle" }, { items: [item] })).toEqual([item]);
+  const item = { kind: "action", label: "Lorem ipsum dolor", note: { toString() { conversions++; return "sit amet"; } } };
+  expect(filteredMenu({ query: "lorem" }, { items: [item] })).toEqual([item]);
   expect(conversions).toBe(0);
 });
 

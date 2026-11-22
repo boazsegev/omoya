@@ -31,6 +31,7 @@ describe("scripted agent read PNG → next provider wire", () => {
       writeFileSync(join(env.folder, PATH), Buffer.from(PNG, "base64"));
       await toolsLoad(env, { dirs: ["./tools"] });
       const io = scriptedIO([TOOLCALL(0, "shot", "file-read", { path: PATH }), TEXT(0, "I saw it")]);
+      io.fileSupports = (mime) => mime === "image/png";
       const requestWires = [];
       const write = io.write.bind(io);
       io.write = async (context, callbacks, options) => {
@@ -41,7 +42,7 @@ describe("scripted agent read PNG → next provider wire", () => {
       try {
         expect((await agent.run()).type).toBe("done");
         expect(requestWires).toHaveLength(2);
-        expect(agent.context.messages().find((message) => message.type === 4)?.content).toEqual([{ type: "binary", mime: "image/png", content: PNG }]);
+        expect(agent.context.messages().find((message) => message.type === 4)?.content).toEqual([{ type: "binary", mime: "image/png", filename: PATH, content: PNG }]);
         assertImage(requestWires[1]);
       } finally {
         await agent.close();

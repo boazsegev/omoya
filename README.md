@@ -99,6 +99,16 @@ const agent = await Agent.create({ env, model: "ollama/gpt-oss:20b", can: { writ
 
 `omoya/agent` is the headless core. Import `omoya/app` to add the terminal, browser, and Markdown layers. Semantic versioning covers the library, not the App and GTUI APIs. See the [guide](GUIDE.md#embed-the-library) and [API.md](API.md).
 
+### Mermaid diagrams
+
+The browser chat and Markdown file preview recognize completed `mermaid` fences. A dependency-free renderer supports a strict subset of flowcharts, sequence diagrams, and pie charts; unsupported syntax, invalid input, and incomplete fences remain readable code. The terminal continues to show diagram source.
+
+Built-in syntax includes `flowchart TD|TB|LR|BT|RL` (or `graph`), rectangle/rounded/diamond/stadium nodes, chained `-->` arrows, dotted `-.->` arrows, and quoted or plain edge labels; `sequenceDiagram` with `participant ID as Label` and `->>` / `-->>` messages; and `pie` with an optional title and `"label": value` entries. Flowcharts also support non-nested `subgraph` groups, `classDef`/`class`, and `style` with hexadecimal `fill`, `stroke`, `color`, and bounded pixel `stroke-width` values. Other style properties, nested groups, comments, directives, and other chart types remain unsupported by the built-in renderer. The built-in parser rejects the whole chart rather than ignoring unknown statements.
+
+For broader syntax support, an already-installed `mermaid` package is loaded on demand from the selected project or a global installation. No package is installed or fetched from a CDN. The host bundles the optional browser module locally; missing or broken installations leave the built-in diagram or code unchanged. Restart the web host after installing Mermaid. Optional Mermaid executes inside an opaque-origin sandboxed frame, with no access to the app document. Its dedicated HTTP policy permits diagram styles without relaxing the main app's Content Security Policy. Both renderers inherit theme defaults, preserve supported explicit chart colors, and use full diagram height with horizontal overflow only.
+
+Custom Markdown hosts can call `App.Markdown.diagramRender(source)` from their code-fence callback; it returns safe SVG or `null` for unsupported input.
+
 ## Providers
 
 Omoya speaks the OpenAI, Anthropic, Kimi/Moonshot, Ollama, and Gemini APIs. Ready-made endpoints cover services such as Codex, Claude, GitHub Copilot, LM Studio, Azure OpenAI, and xAI.
@@ -126,7 +136,8 @@ Built-in tools:
 - **You:** `question` asks you something
 - **Knowledge:** `skill`, `resource`, `note-list`, `note-read`, `note-write`
 - **Other agents:** `worker-create`, `worker-message`, `worker-close`, `worker-status`, `request`
-- **Outside world:** `mcp`, `web-search`, `web-fetch`
+- **Documents:** `md2docx` converts Markdown to styled Word files beside the inputs (replaces existing outputs). No mandatory third-party dependency.
+- **Outside world:** `mcp`, `web-search`, `web-fetch` (HTTP(S) or `file://<agent-relative-path>`; local files use the same Markdown conversion and output bounds, without caching or remote dispatch)
 
 Each agent has a working folder, and it can only write inside it. The OS sandbox enforces this for every tool that changes files. Child agents get the same folder or a smaller one. `--safe` limits the agent to read-only tools at any time.
 

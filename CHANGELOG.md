@@ -4,6 +4,18 @@ Releases are listed newest first. The embedded library follows [Semantic Version
 
 ## [Unreleased]
 
+### Added
+
+- `IO.fileSupports(mime)` queries provider-declared file support for the current endpoint and model without network access. Provider plugins can declare a synchronous `capabilities.files` predicate.
+- `web-fetch` reads `file://<agent-relative-path>` HTML, text and JSON files through its existing conversion pipeline. Local reads are bounded, reject symlinks and traversal, bypass remote backends and do not cache results.
+- Bundled `md2docx` converts Markdown files into styled sibling DOCX files using Omoya Markdown and guarded atomic writes, without a mandatory third-party dependency. Remove any custom `md2docx` tool wrapper before upgrading to avoid duplicate tool names.
+- Web tool cards link the paths of file tools (`file-*` and legacy `read`, `write`, `edit`, `splice`) to existing project files and folders, using the same preview or reveal rules as the sidebar and Markdown links; missing paths and calls still being written stay plain text.
+
+### Changed
+
+- `file-read` defaults to `binary: "auto"` (also `false`): files use native processing only when the active provider declares support; otherwise they retain text/hex output. Use `binary: "force"` (also `true`) for hex and byte ranges. Supported files are sent whole. Plugins without a file capability declaration fall back to text/hex for this tool; existing attachments from other tools retain their legacy handling.
+- Endpoint and MCP OAuth redirects now land on an Omoya-styled confirmation page that follows the system light or dark mode and explains a failed redirect. The Web sign-in dialog closes automatically after a successful sign-in, with no Done button.
+
 ## [0.3.4] - 2026-11-22
 
 ### Added

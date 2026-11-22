@@ -8,7 +8,7 @@ const turn = () => new Promise((resolve) => setImmediate(resolve));
 
 for (const mode of ["inline", "alt"]) {
   test(`${mode}: scrolling and typing remain responsive during a sustained token stream`, async () => {
-    const context = Array.from({ length: 100 }, (_, i) => ({ type: 3, content: [{ type: "text", text: `MESSAGE ${i}\n` + "historical words ".repeat(100) }] }));
+    const context = Array.from({ length: 100 }, (_, i) => ({ type: 3, content: [{ type: "text", text: `MESSAGE ${i}\n` + "lorem ipsum ".repeat(100) }] }));
     const agent = { can: { write: true, delegate: undefined }, context: new Context({ messages: context }), pending: [], model: "test/model", toolMessages: () => [], contextUsage: {}, usage: {} };
     const input = new TerminalInput();
     const output = new TerminalScreen(100, 32);
@@ -32,7 +32,7 @@ for (const mode of ["inline", "alt"]) {
       }
       expect(Math.max(...latencies)).toBeLessThan(150);
       // We must be able to navigate away from a still-streaming tail.
-      expect(output.text()).toContain("historical words");
+      expect(output.text()).toContain("lorem ipsum");
     } finally { ui.stop(); await run; }
   });
 }

@@ -8,12 +8,12 @@ export function fileDescriptions() {
     // then the selection.
     // Binary: header "[application/octet-stream; bytes 1-256 of 4096]", then hex dump rows
     // "<offset>: <hex> <ascii>", offsets 1-based so they can be passed back as offset.
-    // Images (whole file, no offset/limit): sent as an image. Folder path: error naming file-list.
+    // Auto media: sent whole through provider file processing; binary: force returns hex. Folder path: error naming file-list.
     // info: "x.md: 812 lines, 30,112 characters, 30,400 bytes, text/markdown, modified <time>";
     // with offset/limit, the totals are of the selection.
     "file-read": {
       safe: true,
-      description: "Read one file: decoded UTF-8/UTF-16 text, a hex dump of binary bytes, or a recognized binary image. Content determines text versus binary, not the extension. Use file-search to find lines, file-list for folders.",
+      description: "Read one file: decoded UTF-8/UTF-16 text, provider-native files when supported by the active endpoint/model, or text/hex otherwise. Supported files are sent whole; use binary: force for byte selections. Content determines text versus binary, not the extension. Use file-search to find lines, file-list for folders.",
       inputSchema: {
         type: "object", additionalProperties: false, required: ["path"],
         properties: {
@@ -21,6 +21,7 @@ export function fileDescriptions() {
           offset: { type: "integer", description: "First position, from 1, in the unit selected by lines; negative counts from the end. Default: 1." },
           limit: { type: "integer", minimum: 1, description: "Number of units selected by lines. Default: to the end." },
           lines: { type: "boolean", description: "true: lines; false: Unicode characters in text or bytes in binary files. Default: true for text, false for binary." },
+          binary: { type: "string", enum: ["auto", "force"], default: "auto", description: "force binary file output, defaults to auto. Also accepts true (force) or false (auto)." },
           info: { type: "boolean", default: false, description: "Return metadata and totals instead of content." },
         },
       },

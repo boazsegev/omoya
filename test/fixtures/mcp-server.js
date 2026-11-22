@@ -34,15 +34,20 @@ process.stdin.on("data", (chunk) => {
   }
 });
 
-function answer(id, result) {
-  process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n");
+function answer(id, result, modern = false) {
+  process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result: modern ? { resultType: "complete", ...result } : result }) + "\n");
 }
 
 function handle(msg) {
   if (!msg || msg.id === undefined) return; // notifications need no answer
   const { id, method, params } = msg;
+  const modern = process.argv.includes("modern");
+  const reply = (result) => answer(id, result, modern);
   if (method === "server/discover") {
-    if (process.argv.includes("modern")) return answer(id, { resultType: "complete", supportedVersions: ["2026-07-28"], capabilities: { tools: {} } });
+    if (modern) return reply({
+      ttlMs: 0, cacheScope: "public", supportedVersions: ["2026-07-28"], capabilities: { tools: {} },
+      _meta: { "io.modelcontextprotocol/serverInfo": { name: "fixture", version: "1" } },
+    });
     process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32601, message: "unknown method" } }) + "\n");
     return;
   }
@@ -51,22 +56,22 @@ function handle(msg) {
       process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32601, message: "modern-only server" } }) + "\n");
       return;
     }
-    return answer(id, {
+    return reply({
       protocolVersion: params?.protocolVersion ?? "2025-06-18",
       capabilities: { tools: {} },
       serverInfo: { name: "fixture", version: "1" },
     });
   }
-  if (method === "tools/list") return answer(id, { tools: TOOLS });
+  if (method === "tools/list") return reply(modern ? { tools: TOOLS, ttlMs: 0, cacheScope: "public" } : { tools: TOOLS });
   if (method === "tools/call") {
     const { name, arguments: args } = params ?? {};
-    if (name === "echo") return answer(id, { content: [{ type: "text", text: String(args?.text ?? "") }] });
-    if (name === "add") return answer(id, { content: [{ type: "text", text: String((args?.a ?? 0) + (args?.b ?? 0)) }] });
-    if (name === "fail") return answer(id, { content: [{ type: "text", text: "the fixture failed on purpose" }], isError: true });
+    if (name === "echo") return reply({ content: [{ type: "text", text: String(args?.text ?? "") }] });
+    if (name === "add") return reply({ content: [{ type: "text", text: String((args?.a ?? 0) + (args?.b ?? 0)) }] });
+    if (name === "fail") return reply({ content: [{ type: "text", text: "the fixture failed on purpose" }], isError: true });
     if (name === "die") process.exit(3);
-    if (name === "getenv") return answer(id, { content: [{ type: "text", text: process.env[args?.name] ?? "" }] });
-    if (name === "cwd") return answer(id, { content: [{ type: "text", text: process.cwd() }] });
-    return answer(id, { content: [{ type: "text", text: `unknown tool ${name}` }], isError: true });
+    if (name === "getenv") return reply({ content: [{ type: "text", text: process.env[args?.name] ?? "" }] });
+    if (name === "cwd") return reply({ content: [{ type: "text", text: process.cwd() }] });
+    return reply({ content: [{ type: "text", text: `unknown tool ${name}` }], isError: true });
   }
   process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32601, message: `no such method ${method}` } }) + "\n");
 }
