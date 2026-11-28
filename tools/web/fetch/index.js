@@ -4,6 +4,10 @@ import { pathToFileURL } from "node:url";
 import { BROWSER_HEADERS, fetchWithConnectTimeout, webRateSettings, webBudgetMs, __resetWebRateForTests, rateEnter } from "../shared.js";
 
 import { localFetchPath, readLocalFetch } from "./local.js";
+import { decodeText } from "./encoding.js";
+import { MIME_BY_EXTENSION } from "../../read/mime-map.js";
+import Env from "../../../lib/env.js";
+const { webFetchMethod, webFetchSafeMethod } = Env;
 
 const DEFAULT_LIMITS = Object.freeze({
   timeout: 20_000,
@@ -32,6 +36,7 @@ const MIN_CHALLENGE_MARKDOWN_CHARACTERS = 500;
 const CHALLENGE_CONTENT_WARNING = "Warning: The response matched a possible anti-bot or challenge page. The extracted Markdown is substantial enough to return, but may be incomplete or access-restricted.";
 const CACHE = new Map();
 let readabilityProbe;
+const packageErrors = new WeakSet();
 
 /** Start the one-time optional dependency probe during tool loading. */
 export function initializeReadability(isEnabled = true, options = {}) {
@@ -49,25 +54,26 @@ export function __resetPackageFetchForTests() {
 
 /**
  * Fetches one HTTP(S) URL and returns a textual provenance envelope plus body.
- * @param {{url: string, refresh?: boolean}} args Normalized package args;
- *   `refresh` skips the cache read but still stores the fresh result.
+ * @param {{url: string, refresh?: boolean, method?: string, headers?: object, body?: string, raw?: boolean, offset?: number, limit?: number, customHttp?: boolean}} args Normalized package args; custom HTTP requests bypass cache; raw has a separate cache identity.
  * @param {{signal?: AbortSignal, env?: {settings?: object}}} [context]
- * @param {{fetch?: Function, now?: Function, importModule?: Function, readability?: object|null}} [options]
- * @returns {Promise<string>}
+ * @param {{fetch?: Function, now?: Function, importModule?: Function, readability?: object|null, complete?: boolean, artifact?: boolean}} [options] complete ignores inline limits; artifact returns byte payload and response metadata without provenance.
+ * @returns {Promise<string|object>} Inline envelope or private artifact result.
  */
 export async function packageFetch(args, context = {}, options = {}) {
   const limits = readLimits(context.env?.settings?.web?.fetch, options.limits);
+  if (options.complete) limits.maxBytes = Infinity;
+  const page = { offset: options.complete ? 0 : (args.offset ?? 0), limit: options.complete ? Infinity : (args.limit ?? limits.maxCharacters) };
   if (localFetchPath(args?.url) !== undefined) {
+    if (args.method !== undefined || args.headers !== undefined || args.body !== undefined) throw actionableError("web-fetch local files do not accept HTTP options", "input");
     const bytes = await readLocalFetch(args.url, context, limits.maxBytes);
     const extension = extname(localFetchPath(args.url)).toLowerCase();
-    const types = { ".html": "text/html", ".htm": "text/html", ".xhtml": "application/xhtml+xml", ".json": "application/json", ".md": "text/markdown", ".txt": "text/plain", ".csv": "text/csv", ".xml": "application/xml" };
-    const mediaType = types[extension];
-    if (!mediaType) throw actionableError("web-fetch unsupported local file type", "media");
+    const mediaType = extension === ".xhtml" ? "application/xhtml+xml" : MIME_BY_EXTENSION[extension.slice(1)] ?? "application/octet-stream";
     // A virtual URL keeps relative links agent-relative without exposing host paths.
     const base = new URL(`file:///${localFetchPath(args.url).split("/").map(encodeURIComponent).join("/")}`);
-    const rendered = await renderBody({ text: new TextDecoder().decode(bytes), mediaType }, base,
-      { ...options, isReadabilityEnabled: readReadabilitySetting(context.env?.settings?.web) });
-    return renderEnvelope(makeEntry(args.url, args.url, {}, rendered, options.now ?? (() => new Date())), limits.maxCharacters);
+    const renderOptions = { ...options, isReadabilityEnabled: readReadabilitySetting(context.env?.settings?.web) };
+    if (options.artifact) return artifactResult(bytes, mediaType, mediaType, { status: null, headers: {} }, base, args, renderOptions);
+    const rendered = await renderResponse({ text: decodeResponse(bytes, mediaType), mediaType }, base, args, renderOptions);
+    return renderEnvelope(makeEntry(args.url, args.url, {}, rendered, options.now ?? (() => new Date())), page);
   }
   const clock = typeof options.now === "function" ? options.now : () => new Date();
   const fetchImpl = options.fetch ?? globalThis.fetch;
@@ -77,13 +83,14 @@ export async function packageFetch(args, context = {}, options = {}) {
 
   const requestUrl = validateUrl(args?.url, "url");
   const isReadabilityEnabled = readReadabilitySetting(context.env?.settings?.web);
-  const cacheKey = `${isReadabilityEnabled ? "readability" : "builtin"}:${requestUrl.href}`;
+  const cacheKey = `${args.raw ? "raw" : "rendered"}:${isReadabilityEnabled ? "readability" : "builtin"}:${requestUrl.href}`;
+  const cacheable = !options.artifact && !args.customHttp && (args.method === undefined || args.method === "GET") && !args.body && (!args.headers || Object.keys(args.headers).length === 0);
   // The rate ledger counts the ATTEMPT (the network work), not cache hits;
   // successful calls pause per the shared graded throttle — never an error.
   // The remaining deadline bounds any capacity wait / pause to half of it.
   const budgetMs = webBudgetMs(context);
-  const cached = args?.refresh === true ? undefined : readCache(cacheKey, clock, limits);
-  if (cached) return renderEnvelope(cached, limits.maxCharacters);
+  const cached = !cacheable || args?.refresh === true ? undefined : readCache(cacheKey, clock, limits);
+  if (cached) return renderEnvelope(cached, page);
   const rate = webRateSettings(context.env?.settings?.web);
   const leave = await rateEnter(rate, clock, context.signal, options.sleep, budgetMs, "web-fetch");
   let successful = false;
@@ -91,19 +98,32 @@ export async function packageFetch(args, context = {}, options = {}) {
     if (isReadabilityEnabled) await resolveReadability(options);
 
     const signal = makeSignal(context.signal, limits.timeout);
+    let response;
     try {
-      const fetched = await fetchWithRedirects(requestUrl, fetchImpl, signal.signal, limits);
+      const fetched = await fetchWithRedirects(requestUrl, fetchImpl, signal.signal, limits, args, options.artifact);
+      response = fetched.response;
+      if (options.artifact) {
+        const bytes = await readBoundedBytes(fetched.response, Infinity, signal.signal);
+        const contentType = fetched.response.headers?.get?.("content-type") ?? "";
+        const result = await artifactResult(bytes, mediaTypeOf(contentType), contentType, fetched.response, fetched.finalUrl, args, { ...options, isReadabilityEnabled });
+        successful = true;
+        return result;
+      }
       const body = await responseToBody(fetched.response, limits, signal.signal);
-      const rendered = await renderBody(body, fetched.finalUrl, { ...options, isReadabilityEnabled });
+      const rendered = await renderResponse(body, fetched.finalUrl, args, { ...options, isReadabilityEnabled });
       const entry = makeEntry(requestUrl.href, fetched.finalUrl.href, fetched.response, rendered, clock);
-      const output = renderEnvelope(entry, limits.maxCharacters);
-      writeCache(cacheKey, entry, fetched.response, clock, limits);
+      const output = renderEnvelope(entry, page);
+      if (cacheable) writeCache(cacheKey, entry, fetched.response, clock, limits);
       successful = true;
       return output;
     } catch (error) {
+      if (signal.signal.aborted) throw actionableError(isTimeoutError(signal.signal.reason) ? `web-fetch timed out after ${limits.timeout} ms` : "web-fetch cancelled", isTimeoutError(signal.signal.reason) ? "timeout" : "cancelled");
+      if (packageErrors.has(error)) throw error;
+      if (error?.code === "connect_timeout") throw actionableError("web-fetch could not connect within the connection timeout", "connect_timeout");
       if (isTimeoutError(error)) throw actionableError(`web-fetch timed out after ${limits.timeout} ms`, "timeout");
-      throw error;
+      throw actionableError("web-fetch request or response processing failed", "request");
     } finally {
+      if (response?.body && !response.body.locked) void response.body.cancel().catch(() => {});
       signal.dispose();
     }
   } finally {
@@ -182,11 +202,15 @@ function makeSignal(parent, timeoutMs) {
   };
 }
 
-async function fetchWithRedirects(initialUrl, fetchImpl, signal, limits) {
+async function fetchWithRedirects(initialUrl, fetchImpl, signal, limits, args = {}, artifact = false) {
   let current = initialUrl;
+  const method = webFetchMethod(args.method);
+  const manual = !webFetchSafeMethod(method);
+  let customHeaders = { ...(args.headers ?? {}) };
   for (let hop = 0; hop <= limits.maxRedirects; hop += 1) {
     const response = await fetchWithConnectTimeout(fetchImpl, current.href, {
-      method: "GET",
+      method,
+      body: args.body,
       redirect: "manual",
       credentials: "omit",
       signal,
@@ -194,11 +218,12 @@ async function fetchWithRedirects(initialUrl, fetchImpl, signal, limits) {
         ...BROWSER_HEADERS,
         // web-fetch keeps its own accept: it prefers JSON/plain text over image formats
         accept: "text/html,application/xhtml+xml,application/json,text/plain;q=0.9,*/*;q=0.1",
+        ...customHeaders,
       },
     }, { connectTimeoutMs: limits.connectTimeout, message: `web-fetch could not connect to ${current.origin} within ${limits.connectTimeout} ms` });
-    if (!isRedirect(response.status)) {
-      if (response.status < 200 || response.status >= 300) {
-        throw actionableError(`web-fetch HTTP ${response.status} from ${current.href}`, "http");
+    if (!isRedirect(response.status) || manual) {
+      if (!artifact && !args.customHttp && (response.status < 200 || response.status >= 300)) {
+        throw actionableError(`web-fetch HTTP ${response.status}`, "http");
       }
       return { response, finalUrl: current };
     }
@@ -209,8 +234,13 @@ async function fetchWithRedirects(initialUrl, fetchImpl, signal, limits) {
     if (!location) {
       throw actionableError("web-fetch redirect response lacked a Location header", "redirect");
     }
-    current = new URL(location, current);
-    validateHopUrl(current);
+    const next = new URL(location, current);
+    validateHopUrl(next);
+    // Only innocuous representation headers survive a change of origin. Treat unknown
+    // custom headers as credentials too (X-API-Key, project-specific token names, etc.).
+    if (next.origin !== current.origin) customHeaders = Object.fromEntries(Object.entries(customHeaders).filter(([name]) => ["accept", "accept-language", "user-agent"].includes(name.toLowerCase())));
+    if (response.body && !response.body.locked) void response.body.cancel().catch(() => {});
+    current = next;
   }
   throw actionableError("web-fetch redirect handling failed unexpectedly", "redirect");
 }
@@ -221,7 +251,8 @@ function isRedirect(status) {
 
 async function responseToBody(response, limits, signal) {
   const bytes = await readBoundedBytes(response, limits.maxBytes, signal);
-  const text = new TextDecoder(detectCharset(response.headers?.get?.("content-type"))).decode(bytes);
+  const contentType = response.headers?.get?.("content-type");
+  const text = decodeResponse(bytes, mediaTypeOf(contentType), contentType ?? "");
   return { text, mediaType: mediaTypeOf(response.headers?.get?.("content-type")), byteLength: bytes.byteLength };
 }
 
@@ -236,12 +267,13 @@ async function readBoundedBytes(response, maxBytes, signal) {
   const reader = response.body.getReader();
   const chunks = [];
   let total = 0;
+  let complete = false;
   try {
     while (true) {
       if (signal.aborted) throw signal.reason ?? new Error("web-fetch cancelled");
       // reader.read() cannot observe the abort signal: race it so a stalled stream still fails at the deadline
       const { done, value } = await abortableRead(reader, signal);
-      if (done) break;
+      if (done) { complete = true; break; }
       total += value.byteLength;
       if (total > maxBytes) {
         throw actionableError(`web-fetch response exceeded ${maxBytes} bytes`, "limits");
@@ -249,6 +281,7 @@ async function readBoundedBytes(response, maxBytes, signal) {
       chunks.push(value);
     }
   } finally {
+    if (!complete) void reader.cancel().catch(() => {});
     reader.releaseLock?.();
   }
   const out = new Uint8Array(total);
@@ -265,6 +298,7 @@ function abortableRead(reader, signal) {
     let timer;
     const fail = () => {
       clearTimeout(timer);
+      signal.removeEventListener?.("abort", fail);
       reject(signal.reason ?? new Error("web-fetch cancelled"));
     };
     const pollMs = 50; // fallback: synthetic AbortSignals need polling; real signals fire the listener
@@ -274,6 +308,7 @@ function abortableRead(reader, signal) {
     };
     signal.addEventListener?.("abort", fail, { once: true });
     poll();
+    if (signal.aborted) return;
     reader.read().then(
       (result) => { clearTimeout(timer); signal.removeEventListener?.("abort", fail); resolve(result); },
       (error) => { clearTimeout(timer); signal.removeEventListener?.("abort", fail); reject(error); },
@@ -281,14 +316,25 @@ function abortableRead(reader, signal) {
   });
 }
 
-function detectCharset(contentType) {
-  const match = /charset\s*=\s*([^;]+)/i.exec(contentType ?? "");
-  const charset = match?.[1]?.trim().replace(/^['"]|['"]$/g, "").toLowerCase();
-  return charset || "utf-8";
+function decodeResponse(bytes, mediaType, contentType) {
+  try { return decodeText(bytes, mediaType, contentType); }
+  catch { throw actionableError("web-fetch unsupported response text encoding", "media"); }
 }
 
 function mediaTypeOf(contentType) {
   return (contentType ?? "text/plain").split(";", 1)[0].trim().toLowerCase();
+}
+
+async function artifactResult(bytes, mediaType, contentType, response, finalUrl, args, options) {
+  const converted = !args.raw && HTML_TYPES.has(mediaType);
+  const payload = converted ? Buffer.from(bytes.byteLength === 0 ? "" : (await renderHtml(decodeResponse(bytes, mediaType, contentType), finalUrl, options)).text, "utf8") : bytes;
+  return { payload, converted, status: response.status, headers: Object.fromEntries(response.headers?.entries?.() ?? []) };
+}
+
+async function renderResponse(body, finalUrl, args, options) {
+  if (args.raw) return { kind: "text", text: body.text };
+  if (args.customHttp && body.text === "") return { kind: "text", text: "" };
+  return renderBody(body, finalUrl, options);
 }
 
 async function renderBody(body, finalUrl, options) {
@@ -301,7 +347,7 @@ async function renderBody(body, finalUrl, options) {
   if (TEXT_TYPES.has(body.mediaType) || body.mediaType.startsWith("text/")) {
     return { kind: "text", text: body.text };
   }
-  throw actionableError(`web-fetch unsupported media type: ${body.mediaType || "unknown"}`, "media");
+  throw actionableError("web-fetch unsupported media type for inline output; use target to save original bytes", "media");
 }
 
 function renderJson(text) {
@@ -536,8 +582,10 @@ function isoTime(clock) {
   return value instanceof Date ? value.toISOString() : new Date(Number(value)).toISOString();
 }
 
-function renderEnvelope(entry, maxCharacters) {
-  const truncated = truncateText(entry.body, maxCharacters);
+function renderEnvelope(entry, { offset, limit }) {
+  const chars = Array.from(entry.body);
+  const text = chars.slice(offset, offset + limit).join("");
+  const truncated = { text, kept: Array.from(text).length, total: chars.length, wasTruncated: offset > 0 || offset + limit < chars.length };
   const lines = [`Source: ${entry.sourceUrl}`];
   if (entry.finalUrl !== entry.sourceUrl) lines.push(`Final URL: ${entry.finalUrl}`);
   lines.push(`Retrieved: ${entry.retrieved}`);
@@ -545,16 +593,10 @@ function renderEnvelope(entry, maxCharacters) {
   if (truncated.wasTruncated) {
     const suffix = entry.kind === "json" ? "; incomplete JSON" : "";
     lines.push(`Truncated: yes (${truncated.kept} of ${truncated.total} characters${suffix})`);
+    lines.push(`Offset: ${offset}`);
+    if (offset + truncated.kept < truncated.total) lines.push(`Next: call web-fetch with the same url and offset: ${offset + truncated.kept}`);
   }
   return `${lines.join("\n")}\n\n${truncated.text}`;
-}
-
-function truncateText(text, maxCharacters) {
-  const chars = Array.from(text);
-  if (chars.length <= maxCharacters) {
-    return { text, wasTruncated: false, kept: chars.length, total: chars.length };
-  }
-  return { text: chars.slice(0, maxCharacters).join(""), wasTruncated: true, kept: maxCharacters, total: chars.length };
 }
 
 function readCache(key, clock, limits) {
@@ -595,5 +637,6 @@ function isTimeoutError(error) {
 function actionableError(message, code) {
   const error = new Error(message);
   error.code = code;
+  packageErrors.add(error);
   return error;
 }

@@ -32,6 +32,13 @@ test("project listings and preview responses share code and shebang detection", 
       expect(result.text).toBe(files[name]);
       expect(result.kind).toBe(kind);
     }
+    url.searchParams.set("path", "page.html");
+    const html = await projectFiles(new Request(url), root, "html", url);
+    expect(html.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+    expect(html.headers.get("Content-Security-Policy")).toContain("sandbox");
+    expect(await html.text()).toBe(files["page.html"]);
+    url.searchParams.set("path", "source.js");
+    await expect(projectFiles(new Request(url), root, "html", url)).rejects.toThrow("Choose an HTML file");
     url.searchParams.set("path", "unknown.bin");
     await expect(projectFiles(new Request(url), root, "preview", url)).rejects.toThrow("does not support preview");
   } finally { await rm(root, { recursive: true, force: true }); }

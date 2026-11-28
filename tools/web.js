@@ -1,6 +1,8 @@
-/** Conventional web capabilities with mapped MCP -> package routing. A
- *  provider's own web tool shadows these by name (Env.toolCall serves the
- *  pair's provider tool first and falls through here when it declines). */
+/** Conventional web tools: legacy inline GET uses provider/MCP routing;
+ *  exact saved/raw responses and custom HTTP requests use the package client. */
+import { extname } from "node:path";
+import Env from "../lib/env.js";
+const { webFetchRequiresPackage, webFetchReadOnly, webFetchMethod, webFetchSafeMethod } = Env;
 import { toolRevision, WEB_LIMIT_DEFAULTS, WEB_THROTTLE_DEFAULTS } from "../lib/tool-runtime.js";
 
 const revision = toolRevision();
@@ -9,6 +11,7 @@ const { initializeReadability, packageFetch } = await import(`./web/fetch/index.
 
 const { webBudgetMs } = await import(`./web/shared.js?now=${revision}`);
 const { localFetchPath } = await import(`./web/fetch/local.js?now=${revision}`);
+const { saveTarget, savePayload } = await import(`./write/save.js?now=${revision}`);
 const MCP_TIMEOUT = 15_000;
 
 function normalizeSearch(args = {}) {
@@ -27,24 +30,41 @@ function normalizeFetch(args = {}) {
   if (typeof args.url !== "string" || args.url.trim() === "") {
     throw new TypeError("web-fetch: url must be a non-empty string");
   }
+  if (localFetchPath(args.url.trim()) !== undefined && (args.method !== undefined || args.headers !== undefined || args.body !== undefined)) throw new TypeError("web-fetch: local files do not accept HTTP method, headers, or body");
+  const method = webFetchMethod(args.method);
+  if (!["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"].includes(method)) throw new TypeError("web-fetch: method must be GET, HEAD, POST, PUT, PATCH, DELETE, or OPTIONS");
+  if (args.body !== undefined && typeof args.body !== "string") throw new TypeError("web-fetch: body must be a string");
+  if (args.body !== undefined && ["GET", "HEAD"].includes(method)) throw new TypeError("web-fetch: GET and HEAD cannot have a body");
+  if (args.raw !== undefined && typeof args.raw !== "boolean") throw new TypeError("web-fetch: raw must be a boolean");
+  const headers = {};
+  if (args.headers !== undefined) {
+    if (!args.headers || typeof args.headers !== "object" || Array.isArray(args.headers) || ![Object.prototype, null].includes(Object.getPrototypeOf(args.headers))) throw new TypeError("web-fetch: headers must be an object with string values");
+    for (const [name, value] of Object.entries(args.headers)) {
+      if (typeof value !== "string") throw new TypeError("web-fetch: headers must be an object with string values");
+      try { new Headers({ [name]: value }); } catch { throw new TypeError("web-fetch: invalid HTTP header name or value"); }
+      Object.defineProperty(headers, name.toLowerCase(), { value, enumerable: true, configurable: true, writable: true });
+    }
+  }
+  const http = { method, headers, body: args.body, raw: args.raw ?? false, direct: webFetchRequiresPackage(args), customHttp: method !== "GET" || args.headers !== undefined || args.body !== undefined };
   if (localFetchPath(args.url.trim()) !== undefined) {
     if (args.refresh !== undefined && typeof args.refresh !== "boolean") throw new TypeError("web-fetch: refresh must be a boolean");
-    return { url: args.url.trim() };
+    return { url: args.url.trim(), raw: http.raw, direct: true };
   }
   let url;
   try { url = new URL(args.url.trim()); } catch { throw new TypeError("web-fetch: url must be a valid HTTP(S) URL"); }
-  if (!['http:', 'https:'].includes(url.protocol) || url.username !== "" || url.password !== "") {
+  const authority = args.url.trim().slice(args.url.trim().indexOf(":") + 1).replace(/^[\\/]+/, "").split(/[\\/?#]/, 1)[0];
+  if (!['http:', 'https:'].includes(url.protocol) || authority.includes("@") || url.username !== "" || url.password !== "") {
     throw new TypeError("web-fetch: url must be HTTP(S) and contain no credentials");
   }
   if (args.refresh !== undefined && typeof args.refresh !== "boolean") {
     throw new TypeError("web-fetch: refresh must be a boolean");
   }
-  return args.refresh ? { url: url.href, refresh: true } : { url: url.href };
+  return { url: url.href, ...http, ...(args.refresh ? { refresh: true } : {}) };
 }
 
 function deadlineSignal(parent, duration) {
   const controller = new AbortController();
-  const abort = () => controller.abort(parent?.reason ?? new Error("web request cancelled"));
+  const abort = () => controller.abort(new Error("web request cancelled"));
   if (parent?.aborted) abort();
   else parent?.addEventListener?.("abort", abort, { once: true });
   const timer = setTimeout(() => controller.abort(new Error(`web request timed out after ${duration}ms`)), Math.max(0, duration));
@@ -117,7 +137,7 @@ async function dispatch(kind, args, context, packageBackend) {
     const shortcut = typeof mapping?.server === "string" ? `mcp-${mapping.server}` : undefined;
     if (!args.url?.toLowerCase().startsWith("file://") && mapping?.shadow === true && remoteTool && (await context?.agent?.toolCallable?.(shortcut)) !== false) {
       // `refresh` only steers the local cache; remote tools never receive it.
-      const { refresh: _refresh, ...remoteArgs } = args;
+      const { refresh: _refresh, offset: _offset, limit: _limit, ...remoteArgs } = args;
       try {
         // A stalled remote tool must not consume the local backend's entire deadline.
         const remaining = Math.max(1, total.deadline - Date.now());
@@ -125,7 +145,12 @@ async function dispatch(kind, args, context, packageBackend) {
         try {
           const content = await awaitWithinSignal(context.env.toolCall("mcp", { action: "call", server: mapping.server, tool: remoteTool, arguments: remoteArgs, timeout: Math.min(MCP_TIMEOUT, remote.deadline - Date.now()) }, { ...context, signal: remote.signal }), remote.signal);
           if (typeof content !== "string" || content.trim() === "") throw new Error("MCP web result is empty");
-          return withCodePath(content, `mcp (${mapping.server}/${remoteTool})`, isDebug);
+          const offset = args.offset ?? 0;
+          const limit = args.limit ?? 50_000;
+          const chars = Array.from(content);
+          const page = kind === "fetch" && !packageBackend.complete ? chars.slice(offset, offset + limit).join("") : content;
+          const next = offset + limit < chars.length && kind === "fetch" && !packageBackend.complete ? `\n\nNext: call web-fetch with the same url and offset: ${offset + limit}` : "";
+          return withCodePath(page + next, `mcp (${mapping.server}/${remoteTool})`, isDebug);
         } finally {
           remote.close();
         }
@@ -150,8 +175,53 @@ export async function webSearch(args, context) {
   return dispatch("search", normalizeSearch(args), context, packageSearch);
 }
 
+function htmlTarget(path) {
+  const extension = extname(path);
+  const stem = (extension ? path.slice(0, -extension.length) : path).replace(/(?:\.(?:html?|xhtml))+$/i, "");
+  return `${stem}.md`;
+}
+
 export async function webFetch(args, context) {
-  return dispatch("fetch", normalizeFetch(args), context, packageFetch);
+  const normalized = normalizeFetch(args);
+  const total = deadlineSignal(context?.signal, webBudgetMs(context));
+  context = { ...context, signal: total.signal, deadline: total.deadline };
+  try {
+    if (!webFetchSafeMethod(normalized.method) && (context?.safe === true || context?.agent?.can?.write === false)) throw new Error("web-fetch: mutating HTTP methods require write permission");
+    for (const [key, min, max] of [["offset", 0, Number.MAX_SAFE_INTEGER], ["limit", 1, 50_000]]) {
+      if (args[key] !== undefined) {
+        if (!Number.isSafeInteger(args[key]) || args[key] < min || args[key] > max) throw new TypeError(`web-fetch: ${key} must be an integer from ${min} through ${max}`);
+        normalized[key] = args[key];
+      }
+    }
+    const rawTarget = args?.target;
+    let target;
+    if (rawTarget !== undefined && rawTarget !== null && rawTarget !== false && rawTarget !== "") {
+      if (typeof rawTarget !== "string") throw new TypeError("web-fetch: target must be a relative filename path. Default: none");
+      const path = rawTarget.trim();
+      if (path !== "" && path.toLowerCase() !== "none") {
+        if (/^(?:[/\\]|[A-Za-z]:)/.test(path)) throw new TypeError("web-fetch: target must be a relative filename path");
+        if (context?.agent?.can?.write === false) throw new Error("web-fetch: saving requires write permission");
+        target = await saveTarget(path, context);
+      }
+    }
+    if (target || normalized.direct) {
+      const directContext = context;
+      const output = await awaitWithinSignal(packageFetch(normalized, directContext, { complete: Boolean(target), artifact: Boolean(target) }), total.signal);
+      if (!target) return output;
+      const destination = output.converted ? await saveTarget(htmlTarget(target.path), directContext) : target;
+      await awaitWithinSignal(savePayload(destination, { payload: Buffer.from(output.payload), binary: !output.converted }, directContext), total.signal);
+      return { status: output.status, headers: output.headers, path: destination.path, bytes: output.payload.byteLength };
+    }
+    const { method: _method, headers: _headers, body: _body, raw: _raw, direct: _direct, customHttp: _customHttp, ...legacy } = normalized;
+    return await dispatch("fetch", legacy, context, packageFetch);
+  } catch (error) {
+    if (total.signal.aborted) throw new Error("web-fetch request cancelled or deadline exhausted");
+    if (error?.message?.startsWith("path traversal refused:")) throw new Error("web-fetch path or content policy refused the operation; use a contained relative target and remove outside references");
+    const sensitive = [...Object.values(normalized.headers ?? {}), normalized.body].filter((value) => typeof value === "string" && value !== "");
+    let message = error?.message ?? "web-fetch request failed";
+    for (const secret of sensitive) message = message.split(secret).join("[REDACTED]");
+    throw Object.assign(new Error(message), error?.code ? { code: error.code } : {});
+  } finally { total.close(); }
 }
 
 /** This tool's own contribution to env.settingsSchema() — the web
@@ -192,13 +262,21 @@ export function toolDescription(env) {
     },
     "web-fetch": {
       fn: webFetch,
+      readOnly: webFetchReadOnly,
       safe: true,
       trusted: true,
-      description: "Read one HTTP(S) page, API response, or agent-relative file:// path as Markdown, text, or JSON text. Supply the direct URL; check truncation notices before assuming the response is complete.",
+      description: "Read one HTTP(S) URL or agent-relative file:// path; GET by default. Inline results keep provenance and pagination; raw returns unconverted source. With target, save the full response: only HTML/XHTML converts to Markdown unless raw; all other types preserve exact bytes. Saving returns {status, headers, path, bytes}. Mutating methods require write permission; never automatically replay custom requests.",
       inputSchema: { type: "object", properties: {
-        url: { type: "string", description: "HTTP(S) URL without embedded credentials, or file://<agent-relative-path> (percent encoding accepted)" },
+        url: { type: "string", description: "HTTP(S) URL without credentials, or file://<agent-relative-path>." },
+        method: { type: "string", enum: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"], default: "GET", description: "HTTP method; local files reject HTTP options." },
+        headers: { type: "object", additionalProperties: { type: "string" }, default: {}, description: "Additional HTTP request headers. Requests with custom headers bypass the cache." },
+        body: { type: "string", description: "HTTP request body; forbidden for GET and HEAD." },
+        raw: { type: "boolean", default: false, description: "Leave HTML unconverted. With target, save original bytes at the exact filename." },
+        offset: { type: "integer", minimum: 0, description: "Unicode character offset, starting at 0. Ignored with target." },
+        limit: { type: "integer", minimum: 1, maximum: 50000, description: "Characters per page (default 50000). Ignored with target." },
         refresh: { type: "boolean", default: false, description: "Bypass the recent-fetch cache and fetch the page again." },
-      }, required: ["url"] },
+        target: { type: "string", description: "Relative filename for the full response, without provenance. HTML/XHTML converts and normalizes to .md unless raw; all other bytes and filenames stay unchanged. Default: none." },
+      }, required: ["url"], additionalProperties: false },
     },
   };
 }

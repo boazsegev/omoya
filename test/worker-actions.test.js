@@ -18,7 +18,7 @@ async function setup(permission = true, cwd) {
   const create = env.agentCreate.bind(env);
   env.agentCreate = async (options) => {
     const child = await create({ ...options, createIO: () => ({ state: "idle", write: async () => ({ type: "done" }) }) });
-    child.send = function send(message) { this._pending.push(message); return Promise.resolve({ type: "done" }); };
+    child.send = function send(message) { this.parent?._childTouch(this); this._pending.push(message); return Promise.resolve({ type: "done" }); };
     return child;
   };
   return { env, manager, context: { agent: manager } };
@@ -32,9 +32,9 @@ describe("worker actions", () => {
     expect(output.display).toContain("**Workers created**");
     expect(output.display).toContain("- `one` (ep/m): started");
     expect(output.display).toContain("**First prompt (sent to each)**\n\nreview");
-    expect(manager.children.map((w) => w.name)).toEqual(["one", "two"]);
-    expect(manager.children[0].can.write).toBe(false);
-    expect(manager.children[0].thinking).toBe("high");
+    expect(manager.children.map((w) => w.name)).toEqual(["two", "one"]);
+    expect(manager.children.find((worker) => worker.name === "one").can.write).toBe(false);
+    expect(manager.children.find((worker) => worker.name === "one").thinking).toBe("high");
     expect(manager.children.map((w) => w.pending.at(-1).content[0].text)).toEqual(["review", "review"]);
   });
   test("inherits the parent's live logging preference for each worker's independent session", async () => {
@@ -43,7 +43,7 @@ describe("worker actions", () => {
       const { env, manager, context } = await setup(true, root);
       manager.context.save = true;
       await worker_create({ workers: [{ name: "logged" }] }, context);
-      const logged = manager.children[0];
+      const logged = manager.children.find((worker) => worker.name === "logged");
       expect(logged.context.save).toBe(true);
       expect(logged.context.id).not.toBe(manager.context.id);
       logged.context.append({ type: 2, content: [{ type: "text", text: "logged task" }] });
@@ -51,7 +51,7 @@ describe("worker actions", () => {
       expect(existsSync(logged.context.file)).toBe(true);
       manager.context.save = false;
       await worker_create({ workers: [{ name: "private" }] }, context);
-      const privateWorker = manager.children[1];
+      const privateWorker = manager.children.find((worker) => worker.name === "private");
       expect(privateWorker.context.save).toBe(false);
       privateWorker.context.append({ type: 2, content: [{ type: "text", text: "private task" }] });
       privateWorker.context.flush();
@@ -66,9 +66,11 @@ describe("worker actions", () => {
       mkdirSync(join(root, "area"));
       const { env, manager, context } = await setup(true, root);
       await worker_create({ prompt: "review", workers: [{ name: "scoped", subfolder: "area" }, { name: "default" }] }, context);
-      expect(manager.children.map((child) => child.folder)).toEqual([resolve(env.folder, "area"), resolve(env.folder)]);
+      expect(manager.children).toHaveLength(2);
+      expect(manager.children.find((worker) => worker.name === "default").folder).toBe(resolve(env.folder));
+      expect(manager.children.find((worker) => worker.name === "scoped").folder).toBe(resolve(env.folder, "area"));
       expect(env.folder).toBe(resolve(root));
-      expect(manager.children[0].context.messages().some((message) => JSON.stringify(message).includes("Your assigned working folder"))).toBe(true);
+      expect(manager.children.find((worker) => worker.name === "scoped").context.messages().some((message) => JSON.stringify(message).includes("Your assigned working folder"))).toBe(true);
     } finally {
       const env = Env.envs[resolve(root)];
       if (env) {
@@ -109,13 +111,15 @@ describe("worker actions", () => {
       await expect(worker_create({ workers: [{ name: "ok", subfolder: "area/nested" }, { name: "wide", subfolder: "sibling" }] }, context)).rejects.toThrow(/leader folder/);
       expect(manager.children).toHaveLength(0);
       await worker_create({ workers: [{ name: "nested", subfolder: "area/nested" }, { name: "inherited" }] }, context);
-      expect(manager.children.map((child) => child.folder)).toEqual([resolve(root, "area/nested"), resolve(root, "area")]);
+      expect(manager.children).toHaveLength(2);
+      expect(manager.children.find((worker) => worker.name === "inherited").folder).toBe(resolve(root, "area"));
+      expect(manager.children.find((worker) => worker.name === "nested").folder).toBe(resolve(root, "area/nested"));
       expect(env.folder).toBe(resolve(root));
       const separate = mkdtempSync("ai-tmp/worker-disjoint-");
       manager.folder = resolve(separate);
       await expect(worker_create({ workers: [{ name: "outside-project", subfolder: "area" }] }, context)).rejects.toThrow(/leader folder/);
       await worker_create({ workers: [{ name: "in-disjoint-folder" }] }, context);
-      expect(manager.children.at(-1).folder).toBe(resolve(separate));
+      expect(manager.children.find((worker) => worker.name === "in-disjoint-folder").folder).toBe(resolve(separate));
       rmSync(separate, { recursive: true, force: true });
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
@@ -163,8 +167,9 @@ describe("worker actions", () => {
     const standby = await worker_create({ workers: [{ name: "standby" }] }, context);
     expect(standby.result).toBe("standby (ep/m): idle; send a task with worker-message");
     expect(standby.display).toBe("**Worker created**\n\n- `standby` (ep/m): idle");
-    expect(manager.children[0].busy).toBe(false);
-    expect(manager.children[0].pending).toHaveLength(0);
+    const standbyWorker = manager.children.find((worker) => worker.name === "standby");
+    expect(standbyWorker.busy).toBe(false);
+    expect(standbyWorker.pending).toHaveLength(0);
     expect((await worker_create({ prompt: "", workers: [{ name: "another" }] }, context)).result).toBe("another (ep/m): idle; send a task with worker-message");
     await worker_message({ to: ["standby", "another"], prompt: "start" }, context);
     expect(manager.children.map((worker) => worker.pending.at(-1).content[0].text)).toEqual(["start", "start"]);
@@ -198,8 +203,8 @@ describe("worker actions", () => {
     const { manager, context } = await setup();
     await worker_create({ prompt: "initial", workers: [{ name: "a" }, { name: "b" }] }, context);
     await worker_message({ to: ["a"], prompt: "private" }, context);
-    expect(manager.children[0].pending.at(-1).content[0].text).toBe("private");
-    expect(manager.children[1].pending.at(-1).content[0].text).toBe("initial");
+    expect(manager.children.find((worker) => worker.name === "a").pending.at(-1).content[0].text).toBe("private");
+    expect(manager.children.find((worker) => worker.name === "b").pending.at(-1).content[0].text).toBe("initial");
     const handoff = await worker_message({ to: ["*"], prompt: "/handoff" }, context);
     expect(handoff.result).toBe("a: queued\nb: queued");
     expect(handoff.display).toBe("**Message → `a`, `b`**\n\n/handoff");
@@ -231,7 +236,9 @@ describe("worker actions", () => {
     const { manager, context } = await setup();
     expect(worker_status({ workers: true }, context)).toBe("No workers or models.");
     await worker_create({ prompt: "go", workers: [{ name: "a" }, { name: "b" }] }, context);
-    Object.defineProperty(manager.children[0], "busy", { value: true });
+    const busyWorker = manager.children.find((worker) => worker.name === "a");
+    const idleWorker = manager.children.find((worker) => worker.name === "b");
+    Object.defineProperty(busyWorker, "busy", { value: true });
     expect(worker_status({ workers: true }, context)).toBe("Busy Workers\n    a (ep/m)\nIdle Workers\n    b (ep/m)");
     expect(worker_status({ models: true }, context)).toBe("Models\n    ep/m (available: 2)");
     const commands = worker_status({ commands: true }, context);
@@ -240,8 +247,9 @@ describe("worker actions", () => {
     expect(worker_status({ workers: true }, context)).not.toContain("Commands");
     expect(worker_status({}, context)).toContain("Models");
     expect(worker_status({ workers: false, models: false }, context)).toContain("Busy Workers");
-    const busyWorker = manager.children[0];
-    expect(await worker_close({ workers: ["*"] }, context)).toBe("a: closed\nb: closed");
+    const closed = await worker_close({ workers: ["*"] }, context);
+    expect(closed.split("\n").sort()).toEqual(["a: closed", "b: closed"]);
     expect(busyWorker.pending.at(-1).content[0].text).toBe("/handoff");
+    expect(idleWorker.pending.at(-1).content[0].text).toBe("go");
   });
 });

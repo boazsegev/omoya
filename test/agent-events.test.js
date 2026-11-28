@@ -18,8 +18,16 @@ afterEach(async () => {
 
 describe("Agent event subscriptions", () => {
   test("event constants are distinct Symbols", () => {
+    const names = [
+      "REQUEST_START", "TEXT_START", "TEXT_DELTA", "TEXT_END",
+      "THINKING_START", "THINKING_DELTA", "THINKING_END",
+      "TOOL_CALL_START", "TOOL_CALL_DELTA", "TOOL_CALL_END",
+      "REQUEST_DONE", "REQUEST_ERROR", "MESSAGE_COMMITTED", "LOG",
+      "TOOL_EXECUTE", "TOOL_DATA", "TOOL_RESULT", "CLOSE_MARKED",
+      "CLOSED", "CHILD_ACTIVITY", "SENT_MESSAGE", "THROTTLED", "CONTEXT_REPLACED",
+    ];
+    expect(Object.keys(Agent.EVENT).sort()).toEqual([...names].sort());
     const values = Object.values(Agent.EVENT);
-    expect(values).toHaveLength(22);
     expect(values.every((value) => typeof value === "symbol")).toBe(true);
     expect(new Set(values).size).toBe(values.length);
   });

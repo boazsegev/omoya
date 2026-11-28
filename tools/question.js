@@ -170,7 +170,8 @@ export function toolDescription() {
                         description: "What this option means or what happens if chosen.",
                       },
                       preview: {
-                        description: "Optional focused preview: a plain string, or an object with type (text/code) and content. Add title or language when useful.",
+                        type: "object", additionalProperties: false,
+                        description: "Optional text or code preview; add title or language when useful.",
                         properties: {
                           type: { type: "string", enum: ["text", "code"], description: "Display the preview as plain text or code." },
                           content: { type: "string", description: "Preview text or code to show for this option." },

@@ -1,4 +1,4 @@
-# API (2026-11-26)
+# API (2026-12-17)
 
 ## Tool contract — PUBLISHES / REQUIRES / RETURNS (add a tool by reading this)
 
@@ -252,10 +252,10 @@ export function toolDescription() {
     sandbox: true,
     inProcess: ({ background }) => background === true,
     description: "Run a Bash command in the working folder; return output and any exit code. Prefer file-list to inspect folders.",
-    inputSchema: { type: "object", properties: {
-      command: { type: "string", description: "The Bash command to run within a weak sandbox (no cd or ln).  \`\\\` is often rejected unless it matches known allowed path within this folder tree (save temporary scripts files before running them)." },
+    inputSchema: { type: "object", additionalProperties: false, properties: {
+      command: { type: "string", description: "Shell command using paths within the working folder. No cd or ln; save complex commands as scripts before running them." },
       timeout: { type: "integer", description: "Requested milliseconds timeout (default: 120000; capped at 1200000)" },
-      env: { type: "object", description: "Extra environment variables for the command." },
+      env: { type: "object", additionalProperties: { type: "string" }, description: "Extra environment variables for the command." },
       background: { type: "boolean", description: "Use for processes intended to keep running (servers, daemons, etc'); not a timeout extension. Returns process id. Inspect with process-list/process-output or stop with process-stop." },
     }, required: ["command"] },
   } };
@@ -412,10 +412,11 @@ Source: `tools/bash.js`; flags: sandbox
 ```json
 {
   "type": "object",
+  "additionalProperties": false,
   "properties": {
     "command": {
       "type": "string",
-      "description": "The Bash command to run within a weak sandbox (no cd or ln).  `\\` is often rejected unless it matches known allowed path within this folder tree (save temporary scripts files before running them)."
+      "description": "Shell command using paths within the working folder. No cd or ln; save complex commands as scripts before running them."
     },
     "timeout": {
       "type": "integer",
@@ -423,6 +424,9 @@ Source: `tools/bash.js`; flags: sandbox
     },
     "env": {
       "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
       "description": "Extra environment variables for the command."
     },
     "background": {
@@ -438,7 +442,7 @@ Source: `tools/bash.js`; flags: sandbox
 
 ### `file-edit`
 
-Replace text in one UTF-8/UTF-16 file, preserving untouched data, encoding and BOM. Match exact text first (LF/CRLF equivalent), then tolerate trailing whitespace, smart quotes, Unicode dashes and special spaces; fuzzy use is reported. Matches must be unique unless matchAll; edits must not overlap. New text uses local newline style.
+Replace text in a file, preserving encoding, BOM and untouched content. Matches must be unique unless matchAll; edits must not overlap. Replacements use local newline style.
 
 Source: `tools/file.js`; flags: trusted
 
@@ -471,7 +475,7 @@ Source: `tools/file.js`; flags: trusted
           "oldText": {
             "type": "string",
             "minLength": 1,
-            "description": "Current text; exact matching preferred, conservative whitespace/typography fallback."
+            "description": "Current text to replace."
           },
           "newText": {
             "type": "string",
@@ -491,7 +495,7 @@ Source: `tools/file.js`; flags: trusted
 
 ### `file-edit-undo`
 
-Reverse a file-edit or file-splice in a UTF-8/UTF-16 file by its edit id; returns a redo id. Encoding and BOM must remain unchanged. Changed text must remain at its recorded positions; whole-file writes cannot be undone.
+Undo a recorded file-edit or file-splice; returns a redo id. Fails if affected text moved or changed, or encoding/BOM changed. Whole-file writes cannot be undone.
 
 Source: `tools/file.js`; flags: trusted
 
@@ -569,7 +573,7 @@ Source: `tools/file.js`; flags: safe
 
 ### `file-read`
 
-Read one file: decoded UTF-8/UTF-16 text, provider-native files when supported by the active endpoint/model, or text/hex otherwise. Supported files are sent whole; use binary: force for byte selections. Content determines text versus binary, not the extension. Use file-search to find lines, file-list for folders.
+Read a file or selected text/binary range. Supported media is sent whole; use binary: force for byte selections. Use file-search to find text and file-list for folders.
 
 Source: `tools/file.js`; flags: safe
 
@@ -606,7 +610,7 @@ Source: `tools/file.js`; flags: safe
         "force"
       ],
       "default": "auto",
-      "description": "force binary file output, defaults to auto. Also accepts true (force) or false (auto)."
+      "description": "Binary handling: auto detects content; force returns bytes as hex."
     },
     "info": {
       "type": "boolean",
@@ -704,7 +708,7 @@ Source: `tools/file.js`; flags: safe
 
 ### `file-splice`
 
-Copy lines between existing, distinct UTF-8/UTF-16 files, preserving untouched target data, encoding and BOM; copied lines use the target's local newline style. Ranges use inclusive line numbers; target to omitted or zero inserts before from. Source stays unchanged.
+Copy inclusive line ranges between distinct existing text files, preserving target encoding, BOM and newline style. Omit target.to to insert before target.from. Source stays unchanged.
 
 Source: `tools/file.js`; flags: trusted
 
@@ -765,7 +769,7 @@ Source: `tools/file.js`; flags: trusted
         "to": {
           "type": "integer",
           "minimum": 0,
-          "description": "Last line, inclusive. Omitted or zero inserts before from."
+          "description": "Last line, inclusive. Omit to insert before from."
         }
       }
     }
@@ -775,7 +779,7 @@ Source: `tools/file.js`; flags: trusted
 
 ### `file-write`
 
-Create or overwrite a whole text file, creating missing parent folders. Preserve existing UTF-8/UTF-16 encoding and BOM; new files use UTF-8. A leading BOM in content is not doubled when the file already has one. Not undoable; use file-edit for targeted changes.
+Create or overwrite a whole text file, creating missing parent folders. Preserve existing encoding and BOM; new files use UTF-8. Not undoable; use file-edit for targeted changes.
 
 Source: `tools/file.js`; flags: trusted
 
@@ -842,9 +846,17 @@ Source: `tools/job-schedule.js`; flags: trusted
       "description": "Whether the task may run. Omitted on update to preserve the current value."
     },
     "schedule": {
-      "description": "Task schedule: a string (once or every <duration>, e.g. every 1h), or an object with exactly one of at/every and optional days. Omit on update to preserve it.",
+      "type": "object",
+      "description": "Use exactly one of once, at or every. Omit on create for one-shot execution; omit on update to preserve the schedule.",
       "additionalProperties": false,
       "properties": {
+        "once": {
+          "type": "boolean",
+          "enum": [
+            true
+          ],
+          "description": "Run once; do not combine with other schedule fields."
+        },
         "at": {
           "type": "array",
           "minItems": 1,
@@ -860,7 +872,8 @@ Source: `tools/job-schedule.js`; flags: trusted
           "description": "Run at this interval: a positive number followed by m, h, d, or w. Do not combine with at."
         },
         "days": {
-          "description": "Restrict runs with the string weekdays/weekends, or an array of day abbreviations (sun, mon, tue, wed, thu, fri, sat).",
+          "type": "array",
+          "description": "Run only on these days; use with at or every.",
           "minItems": 1,
           "uniqueItems": true,
           "items": {
@@ -898,7 +911,7 @@ Source: `tools/docx.js`; flags: sandbox
         "type": "string"
       },
       "minItems": 1,
-      "description": "Markdown path or array of paths relative to the Agent folder; a single string is accepted."
+      "description": "Markdown file paths relative to the Agent folder."
     }
   },
   "required": [
@@ -990,6 +1003,7 @@ Source: `tools/process.js`; flags: trusted, onTimeout
 ```json
 {
   "type": "object",
+  "additionalProperties": false,
   "properties": {
     "id": {
       "type": "string",
@@ -1016,6 +1030,7 @@ Source: `tools/process.js`; flags: safe
 ```json
 {
   "type": "object",
+  "additionalProperties": false,
   "properties": {}
 }
 ```
@@ -1029,6 +1044,7 @@ Source: `tools/process.js`; flags: safe
 ```json
 {
   "type": "object",
+  "additionalProperties": false,
   "properties": {
     "id": {
       "type": "string",
@@ -1055,6 +1071,7 @@ Source: `tools/process.js`; flags: trusted
 ```json
 {
   "type": "object",
+  "additionalProperties": false,
   "properties": {
     "id": {
       "type": "string",
@@ -1114,7 +1131,9 @@ Source: `tools/question.js`; flags: safe, sandbox
                   "description": "What this option means or what happens if chosen."
                 },
                 "preview": {
-                  "description": "Optional focused preview: a plain string, or an object with type (text/code) and content. Add title or language when useful.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Optional text or code preview; add title or language when useful.",
                   "properties": {
                     "type": {
                       "type": "string",
@@ -1164,7 +1183,7 @@ Source: `tools/question.js`; flags: safe, sandbox
 
 List Projects. Collaborate with a number of teams or on different projects. Not for delegating tasks (use `worker-create`). Not for copying resources from other projects (use `resource`). Collaborate with `to: "new:<role-name>@<project>"`; later use the <name>@<project> from the result or from a received request's label. Replies arrive as messages; finish your turn to wait. Projects: this (your own project).
 
-Source: `tools/request.js`; flags: trusted
+Source: `tools/request.js`; flags: safe, trusted
 
 ```json
 {
@@ -1187,7 +1206,7 @@ Source: `tools/request.js`; flags: trusted
     },
     "model": {
       "type": "string",
-      "description": "Model for a new agent; omit unless critical."
+      "description": "Model for a new agent; omit to use your current model. Use a valid model name from the available models list; call `worker-status({models:true})` to list it."
     },
     "safe": {
       "type": "boolean",
@@ -1199,7 +1218,7 @@ Source: `tools/request.js`; flags: trusted
 
 ### `resource`
 
-List, read or copy files of a skill or a project. A path missing from a skill is looked up in the project of the same name. Copies never overwrite: an existing destination is saved as "<name> 002.<ext>". Symbolic links are never followed: searches and listings skip them; copies refuse them. Projects: this (your own project).
+List, read or copy files of a skill or a project. A path missing from a skill is looked up in the project of the same name. Copies never overwrite existing files. Symbolic links are skipped in listings and refused in copies. Projects: this (your own project).
 
 Source: `tools/resource.js`; flags: safe, trusted
 
@@ -1255,7 +1274,7 @@ Source: `tools/skill.js`; flags: safe
 
 ### `web-fetch`
 
-Read one HTTP(S) page, API response, or agent-relative file:// path as Markdown, text, or JSON text. Supply the direct URL; check truncation notices before assuming the response is complete.
+Read one HTTP(S) URL or agent-relative file:// path; GET by default. Inline results keep provenance and pagination; raw returns unconverted source. With target, save the full response: only HTML/XHTML converts to Markdown unless raw; all other types preserve exact bytes. Saving returns {status, headers, path, bytes}. Mutating methods require write permission; never automatically replay custom requests.
 
 Source: `tools/web.js`; flags: safe, trusted
 
@@ -1265,17 +1284,64 @@ Source: `tools/web.js`; flags: safe, trusted
   "properties": {
     "url": {
       "type": "string",
-      "description": "HTTP(S) URL without embedded credentials, or file://<agent-relative-path> (percent encoding accepted)"
+      "description": "HTTP(S) URL without credentials, or file://<agent-relative-path>."
+    },
+    "method": {
+      "type": "string",
+      "enum": [
+        "GET",
+        "HEAD",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE",
+        "OPTIONS"
+      ],
+      "default": "GET",
+      "description": "HTTP method; local files reject HTTP options."
+    },
+    "headers": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "description": "Additional HTTP request headers. Requests with custom headers bypass the cache."
+    },
+    "body": {
+      "type": "string",
+      "description": "HTTP request body; forbidden for GET and HEAD."
+    },
+    "raw": {
+      "type": "boolean",
+      "default": false,
+      "description": "Leave HTML unconverted. With target, save original bytes at the exact filename."
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Unicode character offset, starting at 0. Ignored with target."
+    },
+    "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50000,
+      "description": "Characters per page (default 50000). Ignored with target."
     },
     "refresh": {
       "type": "boolean",
       "default": false,
       "description": "Bypass the recent-fetch cache and fetch the page again."
+    },
+    "target": {
+      "type": "string",
+      "description": "Relative filename for the full response, without provenance. HTML/XHTML converts and normalizes to .md unless raw; all other bytes and filenames stay unchanged. Default: none."
     }
   },
   "required": [
     "url"
-  ]
+  ],
+  "additionalProperties": false
 }
 ```
 
@@ -1370,7 +1436,7 @@ Source: `tools/worker-create.js`; flags: trusted
           },
           "model": {
             "type": "string",
-            "description": "Model for the worker; omit to use yours."
+            "description": "Model for the worker; omit to use yours. Use a valid model name from the available models list; call `worker-status({models:true})` to list it."
           },
           "thinking": {
             "type": "string",
@@ -1382,7 +1448,7 @@ Source: `tools/worker-create.js`; flags: trusted
               "xhigh",
               "max"
             ],
-            "description": "Thinking level; omit unless critical. Default to empty or medium."
+            "description": "Thinking level; omit to use the model default."
           },
           "description": {
             "type": "string",
@@ -1552,7 +1618,7 @@ Throws — {Error} when this agent's env is closed (env.agentCreate)
 
 **Read** — `get children()`
 
-Snapshot of directly owned workers.
+Snapshot of directly owned workers, most recently messaged or created first.
 
 ### `Agent.close()`
 
@@ -1677,6 +1743,31 @@ Returns `void` — Assignment records the new description.
 Borrowed, read-only environment identity; Agent never closes it.
 
 Returns `Env` — Borrowed, read-only environment identity; Agent never closes it.
+
+### `Agent.fileActivity(root, agent)`
+
+Read an Agent's explicit file activity within a selected project tree.
+
+- `root` (string) — Project root, resolved relative to the process cwd.
+- `[agent]` (object) — Agent identity used when recording; absent/unrecorded means empty.
+
+Returns `{read: string[], changed: string[]}` — New sorted, unique relative-path arrays; paths outside root and root itself are excluded. Caller owns the snapshot.
+
+Effects — Synchronous, no I/O or state changes. Allocates O(n) path storage and sorts in O(n log n); neither inputs nor results are retained. This lexical projection does not follow symlinks or prove that a file exists/is accessible.
+
+Throws — {TypeError} Invalid root when projecting recorded paths; supply a string before retrying.
+
+### `Agent.fileActivityRecord(name, args, context)`
+
+Record a successful explicit file-tool access for the calling Agent.
+
+- `name` (string) — Tool name: file-read, file-write, file-edit, file-edit-undo, or file-splice; other names are ignored.
+- `args` (object) — Validated tool arguments; paths are copied as absolute strings.
+- `context` (object) — Dispatch context with an optional agent whose folder is a string. Missing agent/folder is ignored; inputs are not mutated. Only copied paths and the weak Agent key survive the call.
+
+Returns `void`
+
+Effects — Synchronous, time/space proportional to recorded path lengths; no I/O. Adds unique read/changed paths to process-local state weakly keyed by Agent identity, never shared between Agents or persisted. Relative paths use agent.folder. Call only after the access succeeds; this records tool activity, not filesystem changes or authorization evidence.
 
 ### `Agent.finishAdd(fn, { process: proc = process } = {…})`
 
@@ -1828,6 +1919,7 @@ The possible `event` values (the Agent.EVENT constants):
 - `Agent.EVENT.TOOL_RESULT` — a tool call's outcome was appended
 - `Agent.EVENT.CLOSE_MARKED` — close() was requested (no new work)
 - `Agent.EVENT.CLOSED` — close cleanup completed; the agent is dead
+- `Agent.EVENT.CHILD_ACTIVITY` — a direct worker was messaged or replied; {child}
 - `Agent.EVENT.SENT_MESSAGE` — a user message entered context
 - `Agent.EVENT.CONTEXT_REPLACED` — compaction switched contexts; {previous, context}
 - `Agent.EVENT.THROTTLED` — a delayed continuation was scheduled; {until} is epoch ms
@@ -2998,19 +3090,23 @@ Returns `object[]`
 
 ### `Agent.Env.close()`
 
-Release only the static global settings facade, awaiting pending I/O. Does
-not close registered project Envs. Repeated/concurrent calls are idempotent;
-the next static settings/ready access after completion acquires fresh state.
+Close class-owned MCP connections and release the global settings facade.
+Project Envs remain open; instance close() never shuts down this shared pool.
+Await this method before stopping hosts that serve connected MCP fixtures.
+After completion, static settings/ready access can acquire fresh state.
 
-Returns `Promise<void>` — Resolves after release or rejects on persistence failure.
+Returns `Promise<void>` — Resolves after both release attempts finish.
+
+Throws — {AggregateError} MCP or global-settings release failed. Repair the underlying transport/storage issue before retrying; closed connections are not restored. No acquisition-during-shutdown guarantee is provided.
 
 ### `Agent.Env.close()`
 
-Release what this Env runs in the background: pending model-list
-retries stop, every MCP server it started is killed, and its settings
-subscription and source graph close. Idempotent; rejects after cleanup if an owned release fails. A closed Env
-leaves Env.envs (env.closed) but stays readable; it does not start
-new MCP connections or create new agents.
+Release this Env's background resources: stop pending model-list retries,
+drop its MCP registry view, and close its settings subscriptions/source graph.
+Shared MCP connections remain class-owned, even after the last Env closes;
+only static Env.close() shuts down the pool. Idempotent; rejects after cleanup
+if an owned release fails. A closed Env leaves Env.envs (env.closed) but stays
+readable; it does not start new MCP connections or create new agents.
 
 Returns `Promise<void>` — Resolves after owned teardown and pending settings persistence; concurrent/repeated calls await the same outcome.
 
@@ -3452,6 +3548,46 @@ global tool of the same name.
 - `[selector]` (string) — `<endpoint>/<model>`
 
 Returns `Promise<Map<string, object>>`
+
+### `Agent.Env.webFetchMethod(method)`
+
+Normalize a web-fetch HTTP method for validation and dispatch.
+
+- `[method]` (unknown) — Omitted means GET; strings are trimmed and uppercased.
+
+Returns `string` — Normalized string, or empty for invalid non-string input.
+
+Effects — Synchronous, O(method length) time/temporary string space; no I/O, retained inputs, mutations, or HTTP-method validation. Does not throw.
+
+### `Agent.Env.webFetchReadOnly(args = {…})`
+
+Classify web-fetch calls for read-only scheduling, not argument validation.
+
+- `[args={}]` (object) — Tool arguments; not mutated or retained.
+
+Returns `boolean` — True only for unsaved GET, HEAD, or OPTIONS; omission means GET.
+
+Effects — Synchronous, time/temporary string space proportional to inspected strings; no I/O or mutations. Target omission accepts undefined, null, false, empty strings, and "none"; invalid methods fail closed. Does not authorize the eventual request.
+
+### `Agent.Env.webFetchRequiresPackage(args = {…})`
+
+Whether web-fetch must bypass provider readers to preserve package semantics.
+
+- `[args={}]` (object) — Tool arguments with an optional string URL; not mutated or retained.
+
+Returns `boolean` — True for a save, raw/local read, non-GET method, custom headers, or body. Invalid HTTP options also reach package validation.
+
+Effects — Synchronous, time/temporary string space proportional to inspected strings; no I/O or validation. Target omission accepts undefined, null, false, empty strings, and "none".
+
+### `Agent.Env.webFetchSafeMethod(method)`
+
+Classify web-fetch HTTP safety; omission means GET and invalid input fails closed.
+
+- `[method]` (unknown) — HTTP method; strings are trimmed and uppercased.
+
+Returns `boolean` — True only for GET, HEAD, or OPTIONS.
+
+Effects — Synchronous, O(method length) time/temporary string space; no I/O, retained inputs, or mutations. Does not throw or authorize saves.
 
 ## Agent.IO
 

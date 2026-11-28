@@ -1,10 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
 import { resolve } from "node:path";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { childEnv } from "../lib/util.js";
 import { bash } from "../tools/bash.js";
 import { backgroundStart, stopAll } from "../lib/sandbox/background.js";
-import { createServers } from "../lib/env/mcp/servers.js";
+import { Env } from "../lib/env.js";
 
 const SECRET = "OMOYA_STORE_SECRET_TEST";
 const NORMAL = "OMOYA_STORE_NORMAL_TEST";
@@ -89,19 +89,15 @@ test("stdio MCP receives filtered environment and configured explicit additions"
   process.env[SECRET] = "inherited-private";
   const server = resolve("./test/fixtures/mcp-server.js");
   const config = { command: process.execPath, args: [server] };
-  const env = { cwd: process.cwd(), settings: { ...settings, mcp: { fixture: config } } };
-  const getenv = async (registry, name) => {
-    const client = await registry.connect("fixture");
-    const result = await client.callTool("getenv", { name });
-    return result.content[0].text;
-  };
-  const registry = createServers(env);
+  const dir = mkdtempSync("./ai-tmp/mcp-env-policy-");
+  const env = await Env.open(dir, { dir, settingsDir: dir, settings: { ...settings, mcp: { fixture: config } } });
+  const getenv = (name) => env.toolCall("mcp-fixture", { tool: "getenv", arguments: { name } });
   try {
-    registry.refresh();
-    expect(await getenv(registry, SECRET)).toBe("");
-    expect(await getenv(registry, NORMAL)).toBe("policy-added");
+    expect(JSON.parse(await getenv(SECRET))).toEqual({ content: [{ type: "text", text: "" }] });
+    expect(await getenv(NORMAL)).toBe("policy-added");
     env.settings.mcp = { fixture: { ...config, env: { [SECRET]: "explicit-private" } } };
-    registry.refresh();
-    expect(await getenv(registry, SECRET)).toBe("explicit-private");
-  } finally { registry.closeAll(); }
+    await env.toolCall("tool-refresh", {});
+    expect(await getenv(SECRET)).toBe("explicit-private");
+    expect(await getenv(NORMAL)).toBe("policy-added");
+  } finally { try { await env.close(); } finally { await Env.close(); } }
 });

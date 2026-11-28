@@ -339,6 +339,7 @@ details[open] > summary > .block-preview { display: none; }
 
 /* ---- rendered markdown ---- */
 .md { overflow-wrap: anywhere; }
+.md img { max-inline-size: 100%; block-size: auto; }
 .md > :first-child { margin-top: 0; }
 .md > :last-child { margin-bottom: 0; }
 .md :is(h1, h2, h3, h4, h5, h6, li, blockquote, th, td) { text-align: start; }

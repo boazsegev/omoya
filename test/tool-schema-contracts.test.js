@@ -1,3 +1,6 @@
+import { toolDescription as processDescription } from "../tools/process.js";
+import { toolDescription as bashDescription } from "../tools/bash.js";
+import { toolDescription as questionDescription } from "../tools/question.js";
 import { describe, expect, test } from "bun:test";
 import { toolDescription as skillDescription } from "../tools/skill.js";
 import { readQuerySchema } from "../tools/read/query.js";
@@ -34,6 +37,16 @@ function expectOperativeSchema(schema) {
 }
 
 describe("intended model-facing tool inputs", () => {
+  test("process, Bash and preview inputs publish closed canonical shapes", () => {
+    for (const tool of Object.values(processDescription())) expect(tool.inputSchema.additionalProperties).toBe(false);
+    const bash = bashDescription().bash.inputSchema;
+    expect(bash.additionalProperties).toBe(false);
+    expect(bash.properties.env.additionalProperties).toEqual({ type: "string" });
+    const preview = questionDescription().question.inputSchema.properties.questions.items.properties.options.items.properties.preview;
+    expect(preview.type).toBe("object");
+    expect(preview.additionalProperties).toBe(false);
+    expect(workerDescription()["worker-create"].inputSchema.properties.workers.items.properties.thinking.description).not.toMatch(/empty/);
+  });
   test("skill advertises arrays of names and omission for discovery", () => {
     const { description, inputSchema } = skillDescription().skill;
     expect(description).toMatch(/relevant/i);
@@ -116,7 +129,9 @@ describe("intended model-facing tool inputs", () => {
     const jobs = jobDescription()["job-schedule"];
     expect(jobs.description).not.toMatch(/admission|daemon|operational/i);
     expect(jobs.inputSchema.properties.action.description).not.toMatch(/replaces complete/i);
-    expect(jobs.inputSchema.properties.schedule.type).toBeUndefined();
+    expect(jobs.inputSchema.properties.schedule.type).toBe("object");
+    expect(jobs.inputSchema.properties.schedule.properties.days.type).toBe("array");
+    expect(jobs.inputSchema.properties.schedule.properties.once.enum).toEqual([true]);
     expect(jobs.inputSchema.properties.schedule.properties.at.type).toBe("array");
     expect(jobs.inputSchema.properties.schedule.description).toMatch(/exactly one/);
     const notes = noteDescription();

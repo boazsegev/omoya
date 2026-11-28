@@ -137,7 +137,13 @@ Built-in tools:
 - **Knowledge:** `skill`, `resource`, `note-list`, `note-read`, `note-write`
 - **Other agents:** `worker-create`, `worker-message`, `worker-close`, `worker-status`, `request`
 - **Documents:** `md2docx` converts Markdown to styled Word files beside the inputs (replaces existing outputs). No mandatory third-party dependency.
-- **Outside world:** `mcp`, `web-search`, `web-fetch` (HTTP(S) or `file://<agent-relative-path>`; local files use the same Markdown conversion and output bounds, without caching or remote dispatch)
+- **Outside world:** `mcp`, `web-search`, `web-fetch` (HTTP(S) or `file://<agent-relative-path>`)
+
+`web-fetch` defaults to GET. For APIs, choose `method` (`GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, or `OPTIONS`), optional string-valued `headers` added to the common browser headers, and an optional string `body`. GET/HEAD reject bodies; local files reject HTTP options. Mutating methods require write permission and return redirects without following them. Custom HTTP requests bypass provider/MCP routing and URL-only caches, with no automatic replay. Cross-origin read redirects strip sensitive custom headers.
+
+Inline results keep provenance and Unicode-character paging (`offset`, `limit`). `raw: true` returns original textual source instead of converting HTML. Raw requests use the package client and a separate cache identity.
+
+Set relative `target` to save the complete response, ignoring inline paging and byte limits. Only HTML/XHTML converts to Markdown and normalizes the filename to `.md`; `raw: true` preserves original HTML bytes and the exact filename. All non-HTML responses—including JSON, scripts, PDF, and DOCX—save exact bytes at the requested filename. Artifacts have no provenance wrapper or JSON envelope. Saving returns `{status, headers, path, bytes}` (`status: null` for local files), validates paths before the request, and uses shared atomic-write guards. Saved responses use the package client rather than provider/MCP readers. Existing deadlines and cancellation apply.
 
 Each agent has a working folder, and it can only write inside it. The OS sandbox enforces this for every tool that changes files. Child agents get the same folder or a smaller one. `--safe` limits the agent to read-only tools at any time.
 

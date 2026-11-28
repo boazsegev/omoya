@@ -320,7 +320,7 @@ Source: `tools/bash.js`; flags: sandbox
 }
 ```
 
-Replace text in one UTF-8/UTF-16 file, preserving untouched data, encoding and BOM. Match exact text first (LF/CRLF equivalent), then tolerate trailing whitespace, smart quotes, Unicode dashes and special spaces; fuzzy use is reported. Matches must be unique unless matchAll; edits must not overlap. New text uses local newline style.
+Replace text in a file, preserving encoding, BOM and untouched content. Matches must be unique unless matchAll; edits must not overlap. Replacements use local newline style.
 
 Source: `tools/file.js`; flags: trusted
 
@@ -339,7 +339,7 @@ Source: `tools/file.js`; flags: trusted
 }
 ```
 
-Reverse a file-edit or file-splice in a UTF-8/UTF-16 file by its edit id; returns a redo id. Encoding and BOM must remain unchanged. Changed text must remain at its recorded positions; whole-file writes cannot be undone.
+Undo a recorded file-edit or file-splice; returns a redo id. Fails if affected text moved or changed, or encoding/BOM changed. Whole-file writes cannot be undone.
 
 Source: `tools/file.js`; flags: trusted
 
@@ -369,7 +369,7 @@ Source: `tools/file.js`; flags: safe
 }
 ```
 
-Read one file: decoded UTF-8/UTF-16 text, provider-native files when supported by the active endpoint/model, or text/hex otherwise. Supported files are sent whole; use binary: force for byte selections. Content determines text versus binary, not the extension. Use file-search to find lines, file-list for folders.
+Read a file or selected text/binary range. Supported media is sent whole; use binary: force for byte selections. Use file-search to find text and file-list for folders.
 
 Source: `tools/file.js`; flags: safe
 
@@ -409,7 +409,7 @@ Source: `tools/file.js`; flags: safe
 }
 ```
 
-Copy lines between existing, distinct UTF-8/UTF-16 files, preserving untouched target data, encoding and BOM; copied lines use the target's local newline style. Ranges use inclusive line numbers; target to omitted or zero inserts before from. Source stays unchanged.
+Copy inclusive line ranges between distinct existing text files, preserving target encoding, BOM and newline style. Omit target.to to insert before target.from. Source stays unchanged.
 
 Source: `tools/file.js`; flags: trusted
 
@@ -430,7 +430,7 @@ Source: `tools/file.js`; flags: trusted
 }
 ```
 
-Create or overwrite a whole text file, creating missing parent folders. Preserve existing UTF-8/UTF-16 encoding and BOM; new files use UTF-8. A leading BOM in content is not doubled when the file already has one. Not undoable; use file-edit for targeted changes.
+Create or overwrite a whole text file, creating missing parent folders. Preserve existing encoding and BOM; new files use UTF-8. Not undoable; use file-edit for targeted changes.
 
 Source: `tools/file.js`; flags: trusted
 
@@ -456,14 +456,14 @@ Source: `tools/job-schedule.js`; flags: trusted
   "filename?": "string",
   "prompt?": "string",
   "schedule?": {
-    "fields": {
-      "at?": {
-        "array": "string",
-      },
-      "days?": "Restrict runs with the string weekdays/weekends, or an array of day abbreviations (sun, mon, tue, wed, thu, fri, sat).",
-      "every?": "string",
+    "at?": {
+      "array": "string",
     },
-    "forms": "Task schedule: a string (once or every <duration>, e.g. every 1h), or an object with exactly one of at/every and optional days. Omit on update to preserve it.",
+    "days?": {
+      "array": ["sun", "mon", "tue", "wed", "thu", "fri", "sat"],
+    },
+    "every?": "string",
+    "once?": [true],
   },
 }
 ```
@@ -584,13 +584,10 @@ Source: `tools/question.js`; flags: safe, sandbox
           "description": "string",
           "label": "string",
           "preview?": {
-            "fields": {
-              "content?": "string",
-              "language?": "string",
-              "title?": "string",
-              "type?": ["text", "code"],
-            },
-            "forms": "Optional focused preview: a plain string, or an object with type (text/code) and content. Add title or language when useful.",
+            "content?": "string",
+            "language?": "string",
+            "title?": "string",
+            "type?": ["text", "code"],
           },
         },
       },
@@ -602,7 +599,7 @@ Source: `tools/question.js`; flags: safe, sandbox
 
 List Projects. Collaborate with a number of teams or on different projects. Not for delegating tasks (use `worker-create`). Not for copying resources from other projects (use `resource`). Collaborate with `to: "new:<role-name>@<project>"`; later use the <name>@<project> from the result or from a received request's label. Replies arrive as messages; finish your turn to wait. Projects: this (your own project).
 
-Source: `tools/request.js`; flags: trusted
+Source: `tools/request.js`; flags: safe, trusted
 
 ### `Env.toolDescription.request.inputSchema`
 
@@ -615,7 +612,7 @@ Source: `tools/request.js`; flags: trusted
 }
 ```
 
-List, read or copy files of a skill or a project. A path missing from a skill is looked up in the project of the same name. Copies never overwrite: an existing destination is saved as "<name> 002.<ext>". Symbolic links are never followed: searches and listings skip them; copies refuse them. Projects: this (your own project).
+List, read or copy files of a skill or a project. A path missing from a skill is looked up in the project of the same name. Copies never overwrite existing files. Symbolic links are skipped in listings and refused in copies. Projects: this (your own project).
 
 Source: `tools/resource.js`; flags: safe, trusted
 
@@ -644,7 +641,7 @@ Source: `tools/skill.js`; flags: safe
 }
 ```
 
-Read one HTTP(S) page, API response, or agent-relative file:// path as Markdown, text, or JSON text. Supply the direct URL; check truncation notices before assuming the response is complete.
+Read one HTTP(S) URL or agent-relative file:// path; GET by default. Inline results keep provenance and pagination; raw returns unconverted source. With target, save the full response: only HTML/XHTML converts to Markdown unless raw; all other types preserve exact bytes. Saving returns {status, headers, path, bytes}. Mutating methods require write permission; never automatically replay custom requests.
 
 Source: `tools/web.js`; flags: safe, trusted
 
@@ -652,7 +649,14 @@ Source: `tools/web.js`; flags: safe, trusted
 
 ```schema
 {
+  "body?": "string",
+  "headers?": "object",
+  "limit?": "integer",
+  "method?": ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  "offset?": "integer",
+  "raw?": "boolean",
   "refresh?": "boolean",
+  "target?": "string",
   "url": "string",
 }
 ```
@@ -762,6 +766,8 @@ export class Agent {
   static create: (options?: object) => Promise<Agent>;
   description: { read: unknown; write: (value: string) => void };
   env: { read: Env };
+  static fileActivity: (root: string, agent: object) => {read: string[], changed: string[]};
+  static fileActivityRecord: (name: string, args: object, context: object) => void;
   static finishAdd: (fn: () => void, { process: proc?: unknown) => () => void;
   static finishRun: () => void;
   folder: { read: unknown; write: (folder: string|undefined|null) => void };
@@ -1145,6 +1151,10 @@ export class Env {
   toolAdd: (name: string, fn: Function, schema: object, { builtin?: unknown, file }?: unknown) => Function;
   toolCall: (name: string, args: object, context: object) => Promise<*>;
   tools: (safe?: boolean, selector: string) => Promise<Map<string, object>>;
+  static webFetchMethod: (method: unknown) => string;
+  static webFetchReadOnly: (args?: object) => boolean;
+  static webFetchRequiresPackage: (args?: object) => boolean;
+  static webFetchSafeMethod: (method: unknown) => boolean;
 }
 ```
 

@@ -37,7 +37,7 @@ export function toolDescription() {
       sandbox: true,
       description: "Convert Markdown files to styled Word DOCX files beside the inputs, replacing existing outputs. Supports headings, lists, tables, hyperlinks and RTL text.",
       inputSchema: { type: "object", properties: {
-        path: { type: "array", items: { type: "string" }, minItems: 1, description: "Markdown path or array of paths relative to the Agent folder; a single string is accepted." },
+        path: { type: "array", items: { type: "string" }, minItems: 1, description: "Markdown file paths relative to the Agent folder." },
       }, required: ["path"], additionalProperties: false },
     },
   };

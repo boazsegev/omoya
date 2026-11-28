@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Agent } from "../lib/agent.js";
 import Env from "../lib/env.js";
-import { request as requestTool } from "../tools/request.js";
+import { request as requestTool, toolDescription } from "../tools/request.js";
 import { scriptedIO, testEnv, TEXT } from "./fakes.js";
 
 const createIO = () => scriptedIO([[...TEXT(0, "ok"), { type: "done" }]]);
@@ -181,6 +181,23 @@ describe("Agent.request", () => {
 });
 
 describe("request tool", () => {
+  test("a safe responder can reply through the tool while request permission is enforced", async () => {
+    const { env, agent } = await caller();
+    agent.name = "asker";
+    const { fn, ...schema } = toolDescription(env).request;
+    env.toolAdd("request", fn, schema);
+    await requestTool({ to: "new:reader@this", prompt: "Review only", safe: true }, { agent });
+    const responder = responderOf(env, agent);
+    await settle(responder);
+    expect(responder.can.write).toBe(false);
+    const context = { agent: responder, safe: true };
+    const reply = { to: "asker@this", prompt: "Review complete" };
+    expect((await env.toolCall("request", reply, context)).result).toStartWith("Sent to asker@this.");
+    expect(lastRequest(agent)).toContain("Review complete");
+    responder.can.request = false;
+    await expect(env.toolCall("request", reply, context)).rejects.toThrow(/permit requests/);
+  });
+
   test("asks the user when can.request is undecided and refuses without a question bridge", async () => {
     const { agent } = await caller({});
     await expect(requestTool({ to: "new:helper@this", prompt: "hi" }, { agent })).rejects.toThrow(/permit requests/);

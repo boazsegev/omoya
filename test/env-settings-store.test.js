@@ -1,5 +1,6 @@
 // SettingsStore contract: a flat, ordered, project-agnostic aggregator with grouped async load/save/update.
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs/promises";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { SettingsStore } from "../lib/env/settings-store.js";
@@ -127,6 +128,99 @@ test("a poll round loads changed files together; loaded fires for equal versions
   writeFileSync(join(dir, "b.json"), JSON.stringify({ b: 2 })); // touched, equal content
   await store.poll();
   expect(events.slice(4)).toEqual([["loaded", 1]]);
+});
+
+test("a stale poll cannot overwrite a local edit saved while its read was in flight", async () => {
+  const path = join(dir, "projects.json");
+  writeFileSync(path, JSON.stringify({ projects: { old: {} } }));
+  writeFileSync(join(dir, "other.json"), JSON.stringify({ other: 1 }));
+  const store = open({ sources: [{ source: path, catchAll: true }, { source: join(dir, "other.json") }] });
+  await store.poll();
+  writeFileSync(path, JSON.stringify({ projects: { old: {} }, external: true }));
+  writeFileSync(join(dir, "other.json"), JSON.stringify({ other: 2 }));
+  let reached;
+  const reading = new Promise((resolve) => { reached = resolve; });
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  const stat = fs.stat;
+  let reads = 0;
+  const spy = spyOn(fs, "stat").mockImplementation(async (...args) => {
+    const result = await stat(...args);
+    // Hold the final version check after the old data and metadata were read.
+    if (args[0] === path && ++reads === 3) { reached(); await held; }
+    return result;
+  });
+  let polling;
+  try {
+    polling = store.poll();
+    await reading;
+    store.write(["projects"], {});
+    await store.save();
+    expect(json("projects.json").projects).toEqual({});
+    release();
+    await polling;
+    expect(store.read(["projects"])).toEqual({});
+    expect(store.read(["external"])).toBeUndefined();
+    expect(store.read(["other"])).toBe(2); // Unrelated external edits still apply.
+    const unchanged = [];
+    const offUpdated = store.on("updated", (event) => unchanged.push(event));
+    store.write(["projects"], {});
+    await store.save();
+    expect(await store.poll()).toBe(false); // A saved local write is not reread.
+    expect(unchanged).toEqual([]); // Equal writes/polls still suppress updates.
+    offUpdated();
+    writeFileSync(path, JSON.stringify({ projects: { later: {} } }));
+    await store.poll();
+    expect(store.read(["projects"])).toEqual({ later: {} });
+  } finally { release(); try { await polling; } finally { spy.mockRestore(); } }
+});
+
+test("a poll begun during a file write cannot apply the superseded disk contents", async () => {
+  const path = join(dir, "settings.json");
+  writeFileSync(path, JSON.stringify({ value: "initial" }));
+  const store = open({ sources: [{ source: path, catchAll: true }] });
+  await store.poll();
+  writeFileSync(path, JSON.stringify({ value: "external before local edit" }));
+  store.write(["value"], "local");
+  let reached;
+  const writing = new Promise((resolve) => { reached = resolve; });
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  const rename = fs.rename;
+  const spy = spyOn(fs, "rename").mockImplementation(async (...args) => {
+    if (args[1] === path) { reached(); await held; }
+    return await rename(...args);
+  });
+  let saving;
+  try {
+    saving = store.save();
+    await writing;
+    expect(store.nodes[0].dirty).toBe(false); // The save has consumed the dirty flag.
+    expect(await store.poll()).toBe(false);
+    expect(store.read(["value"])).toBe("local");
+    release();
+    await saving;
+    expect(json("settings.json")).toEqual({ value: "local" });
+    expect(await store.poll()).toBe(false);
+  } finally { release(); try { await saving; } finally { spy.mockRestore(); } }
+});
+
+test("a first load still merges early edits while a no-op save is pending", async () => {
+  const path = join(dir, "settings.json");
+  writeFileSync(path, JSON.stringify({ keep: true, value: "disk" }));
+  const store = open({ sources: [{ source: path, catchAll: true }] });
+  const node = store.nodes[0];
+  store.write(["value"], "early");
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  node.writing = held;
+  const saving = store.save();
+  try {
+    await store.poll();
+    expect(store.read()).toEqual({ keep: true, value: "early" });
+    expect(node.dirty).toBe(true);
+  } finally { release(); await saving; }
+  expect(json("settings.json")).toEqual({ keep: true, value: "early" });
 });
 
 test("malformed files reject the poll and keep their last good data; JSONC is accepted", async () => {

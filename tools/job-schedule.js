@@ -7,12 +7,15 @@ function validateSchedule(value) {
     return;
   }
   if (!value || typeof value !== "object" || Array.isArray(value)) throw Object.assign(new Error("invalid task schedule"), { code: "JOBS_TASK_SCHEDULE" });
+  if (value.once === true && Object.keys(value).length === 1) return;
   const hasAt = Object.hasOwn(value, "at"), hasEvery = Object.hasOwn(value, "every");
+  if (Object.hasOwn(value, "once")) throw Object.assign(new Error("once must be true and cannot combine with other schedule fields"), { code: "JOBS_TASK_SCHEDULE" });
   if (hasAt === hasEvery) throw Object.assign(new Error("structured schedule requires exactly one of at or every"), { code: "JOBS_TASK_SCHEDULE" });
 }
 function scheduleYaml(value) {
   validateSchedule(value);
   if (typeof value === "string") return `schedule: ${scalar(value)}`;
+  if (value.once === true) return `schedule: "once"`;
   const fields = [];
   if (value?.at !== undefined) fields.push(`at: [${value.at.map(scalar).join(", ")}]`);
   if (value?.every !== undefined) fields.push(`every: ${scalar(value.every)}`);
@@ -87,12 +90,14 @@ export function toolDescription() {
           prompt: { type: "string", minLength: 1, description: "Task instructions. Required for create; omitted on update to preserve the current prompt." },
           enabled: { type: "boolean", description: "Whether the task may run. Omitted on update to preserve the current value." },
           schedule: {
-            description: "Task schedule: a string (once or every <duration>, e.g. every 1h), or an object with exactly one of at/every and optional days. Omit on update to preserve it.",
+            type: "object",
+            description: "Use exactly one of once, at or every. Omit on create for one-shot execution; omit on update to preserve the schedule.",
             additionalProperties: false,
             properties: {
+              once: { type: "boolean", enum: [true], description: "Run once; do not combine with other schedule fields." },
               at: { type: "array", minItems: 1, description: "Run at these HH:MM times; append GMT for UTC, otherwise use local time. Do not combine with every.", items: { type: "string", pattern: "^(?:[01][0-9]|2[0-3]):[0-5][0-9](?: GMT)?$" } },
               every: { type: "string", pattern: "^[1-9][0-9]*[mhdw]$", description: "Run at this interval: a positive number followed by m, h, d, or w. Do not combine with at." },
-              days: { description: "Restrict runs with the string weekdays/weekends, or an array of day abbreviations (sun, mon, tue, wed, thu, fri, sat).", minItems: 1, uniqueItems: true, items: { type: "string", enum: ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] } },
+              days: { type: "array", description: "Run only on these days; use with at or every.", minItems: 1, uniqueItems: true, items: { type: "string", enum: ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] } },
             },
           },
         },

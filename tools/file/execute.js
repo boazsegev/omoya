@@ -1,4 +1,5 @@
 import { findEditMatches, localNewlines } from "./matching.js";
+import Agent from "../../lib/agent.js";
 /** New file-tool boundary: normalize once, reuse guarded read and save engines. */
 import { randomUUID, createHash } from "node:crypto";
 import { toolRevision } from "../../lib/tool-runtime.js";
@@ -201,10 +202,16 @@ export async function executeFile(name, input = {}, context) {
     edit.oldText = edit.oldText.replace(/\r\n/g, "\n");
     edit.newText = edit.newText.replace(/\r\n/g, "\n");
   }
-  if (name === "file-read") return inspect(args, context);
+  if (name === "file-read") {
+    const result = await inspect(args, context);
+    Agent.fileActivityRecord(name, args, context);
+    return result;
+  }
   if (["file-list", "file-search"].includes(name)) return discover(name, args, context);
   try {
-    return await mutate(name, args, context);
+    const result = await mutate(name, args, context);
+    Agent.fileActivityRecord(name, args, context);
+    return result;
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("path traversal refused:")) {
       const approval = context?.agent?.can?.interact !== false && typeof context?.question?.ask === "function"

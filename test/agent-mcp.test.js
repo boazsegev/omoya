@@ -3,7 +3,7 @@
 // connect + initialize handshake, servers/tools/call actions, error
 // surfaces (isError, unknown server/tool, dead connection), and the
 // in-process connection pool reused across calls.
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Env } from "../lib/env.js";
@@ -15,6 +15,16 @@ const SERVER = resolve("./test/fixtures/mcp-server.js"); // absolute: servers st
 const ENV_PREFIX = NAMES.NAMESPACE;
 const MCP_CFG_ENV = `${ENV_PREFIX}_MCP_CFG`;
 const MCP_LEAK_ENV = `${ENV_PREFIX}_MCP_LEAK`;
+const environments = new Set();
+async function openEnv(folder, options) {
+  const env = await Env.open(folder, options);
+  environments.add(env);
+  return env;
+}
+afterEach(async () => {
+  try { await Promise.all([...environments].map((env) => env.close())); }
+  finally { environments.clear(); await Env.close(); }
+});
 
 /** The built-in `mcp` tool, called through its Env (context.env). */
 const mcp = (args, context) => context.env.toolCall("mcp", args, context);
@@ -24,14 +34,14 @@ const callMcp = ({ server, tool, arguments: args }, context) => mcp({ action: "c
 /** An env with the fixture server configured; the tool context it yields. */
 async function fixtureContext(settings = {}) {
   const dir = mkdtempSync("./ai-tmp/mcp-");
-  const env = await Env.open(dir, { dir, settingsDir: dir, settings: { mcp: { fixture: { command: process.execPath, args: [SERVER], env: { MCP_TEST_SCOPE: dir } } }, ...settings } });
+  const env = await openEnv(dir, { dir, settingsDir: dir, settings: { mcp: { fixture: { command: process.execPath, args: [SERVER], env: { MCP_TEST_SCOPE: dir } } }, ...settings } });
   return { env, context: { env } };
 }
 
 describe("package startup after the MCP API migration", () => {
   async function packageEnv(settings = {}) {
     const dir = mkdtempSync("./ai-tmp/mcp-startup-");
-    return Env.open(dir, { dir, settingsDir: dir, settings, init: { providers: false, models: false } });
+    return openEnv(dir, { dir, settingsDir: dir, settings, init: { providers: false, models: false } });
   }
 
   test("loads and refreshes package tools without MCP configuration", async () => {
@@ -95,7 +105,7 @@ describe("the mcp tool", () => {
     expect(before).toContain("ready (connects on first use)");
     // no servers configured: no tool to call
     const dir = mkdtempSync("./ai-tmp/mcp-");
-    const env = await Env.open(mkdtempSync("./ai-tmp/env-case-"), { dir, settingsDir: dir, settings: {} });
+    const env = await openEnv(mkdtempSync("./ai-tmp/env-case-"), { dir, settingsDir: dir, settings: {} });
     expect([...(await env.tools()).keys()].filter((name) => name.startsWith("mcp"))).toEqual([]); // no MCP tools at all
   });
 
@@ -147,19 +157,23 @@ describe("the mcp tool", () => {
     expect(entry.client.transport).toBe(before); // the same live connection answered both calls
   });
 
-  test("settingsFlush() persists held writes; env.close() awaits pooled server shutdown", async () => {
+  test("settingsFlush() persists writes; instance close releases its view and static close shuts down servers", async () => {
     const { env, context } = await fixtureContext();
     await mcp({ action: "call", server: "fixture", tool: "echo", arguments: { text: "a" } }, context);
     const conn = env._mcpServers.entries.get("fixture").client.transport;
     env.settings.closeProbe = 1; // a held (deferred) settings write
     await env.settingsFlush(); // the public durability barrier, independent of resource teardown
     await env.close();
-    expect(conn.closed).toBe(true);
+    expect(conn.closed).toBe(false);
     expect(env._mcpServers.status().connected).toEqual([]);
     expect(JSON.parse(readFileSync(join(env._settingsDir, "settings.json"), "utf8")).closeProbe).toBe(1);
-    await expect(mcp({ action: "call", server: "fixture", tool: "echo", arguments: { text: "b" } }, context)).rejects.toThrow(/closing/);
+    await expect(mcp({ action: "call", server: "fixture", tool: "echo", arguments: { text: "b" } }, context))
+      .rejects.toThrow(/^Choose a server listed by servers/);
+    expect(conn.closed).toBe(false); // Refusal must not tear down the class connection.
     await env.close(); // idempotent
     await env.close();
+    await Env.close();
+    expect(conn.closed).toBe(true);
   });
 
   test("a dying server rejects the in-flight request and the next call reconnects", async () => {
@@ -207,7 +221,7 @@ describe("the mcp tool — per-server shortcuts (mcp-<name>)", () => {
 
   test("an unmarked server's shortcut is absent from the safe catalog; a safe one is reachable", async () => {
     const dir = mkdtempSync("./ai-tmp/mcp-");
-    const env = await Env.open(dir, { dir, settingsDir: dir, settings: {
+    const env = await openEnv(dir, { dir, settingsDir: dir, settings: {
         mcp: {
           "safe-fixture": { command: process.execPath, args: [SERVER], safe: true },
           "plain-fixture": { command: process.execPath, args: [SERVER] },
@@ -224,7 +238,7 @@ describe("the mcp tool — per-server shortcuts (mcp-<name>)", () => {
 
   test("removing a server from settings and refreshing drops its shortcut tool", async () => {
     const dir = mkdtempSync("./ai-tmp/mcp-");
-    const env = await Env.open(dir, { dir, settingsDir: dir });
+    const env = await openEnv(dir, { dir, settingsDir: dir });
     env.settings.mcp = { fixture: { command: process.execPath, args: [SERVER] } };
     await toolsLoad(env, { dirs: ["./tools"] });
     expect(toolExists(env, "mcp-fixture")).toBe(true);
@@ -238,7 +252,7 @@ describe("the mcp tool — safe mode (the SERVER's config carries the safety dec
   /** An env with one safe-marked and one unmarked fixture server. */
   async function mixedContext(extra = {}) {
     const dir = mkdtempSync("./ai-tmp/mcp-");
-    const env = await Env.open(dir, { dir, settingsDir: dir, settings: {
+    const env = await openEnv(dir, { dir, settingsDir: dir, settings: {
         mcp: {
           "safe-fixture": { command: process.execPath, args: [SERVER], safe: true },
           "plain-fixture": { command: process.execPath, args: [SERVER] },
@@ -283,7 +297,7 @@ describe("the mcp tool — the child environment (lib/util.js childEnv)", () => 
     process.env[MCP_LEAK_ENV] = "top-secret";
     try {
       const dir = mkdtempSync("./ai-tmp/mcp-");
-      const env = await Env.open(dir, { dir, settingsDir: dir, settings: {
+      const env = await openEnv(dir, { dir, settingsDir: dir, settings: {
           env: { [MCP_LEAK_ENV]: false },
           mcp: {
             "env-fixture": { command: process.execPath, args: [SERVER], env: { [MCP_CFG_ENV]: "from-config" } },
@@ -301,7 +315,7 @@ describe("the mcp tool — the child environment (lib/util.js childEnv)", () => 
 
   test("servers start in the Env project folder, not the process cwd", async () => {
     const dir = realpathSync(mkdtempSync("./ai-tmp/mcp-cwd-"));
-    const env = await Env.open(dir, { dir, settingsDir: dir, settings: { mcp: { "cwd-fixture": { command: process.execPath, args: [SERVER] } } } });
+    const env = await openEnv(dir, { dir, settingsDir: dir, settings: { mcp: { "cwd-fixture": { command: process.execPath, args: [SERVER] } } } });
     try {
       const reported = await mcp({ action: "call", server: "cwd-fixture", tool: "cwd" }, { env });
       expect(realpathSync(reported)).toBe(dir);
@@ -316,7 +330,7 @@ describe("MCP dual-era transports", () => {
     test(`HTTP ${mode} parses SSE, pagination and mirrors annotated headers`, async () => {
       const fixture = startMcpHttp(mode);
       const dir = mkdtempSync("./ai-tmp/mcp-http-");
-      const env = await Env.open(mkdtempSync("./ai-tmp/env-case-"), { dir, settingsDir: dir, settings: { mcp: { remote: { url: fixture.url } } } });
+      const env = await openEnv(mkdtempSync("./ai-tmp/env-case-"), { dir, settingsDir: dir, settings: { mcp: { remote: { url: fixture.url } } } });
       try {
         const context = { env };
         const list = await mcp({ action: "tools", server: "remote" }, context);
@@ -335,9 +349,10 @@ describe("MCP dual-era transports", () => {
           expect(fixture.seen.filter((item) => item.method === "initialize").length).toBe(2);
         }
         await env.close();
-        if (mode === "legacy") await Bun.sleep(10);
+        expect(fixture.seen.some((item) => item.method === "DELETE")).toBe(false);
+        await Env.close();
         if (mode === "legacy") expect(fixture.seen.some((item) => item.method === "DELETE")).toBe(true);
-      } finally { await env.close(); fixture.stop(); }
+      } finally { try { await env.close(); await Env.close(); } finally { fixture.stop(); } }
     });
   }
   test("a silent stdio discovery probe falls back within the short probe deadline", async () => {
@@ -362,18 +377,18 @@ describe("MCP dual-era transports", () => {
     const dir = mkdtempSync("./ai-tmp/mcp-http-");
     const name = "OMOYA_MCP_HEADER_TEST";
     process.env[name] = "secret-header-value";
-    const env = await Env.open(mkdtempSync("./ai-tmp/env-case-"), { dir, settingsDir: dir, settings: { env: { [name]: true }, mcp: { remote: { url: fixture.url, headers: { Authorization: `Bearer ${"${" + name + "}"}` } } } } });
+    const env = await openEnv(mkdtempSync("./ai-tmp/env-case-"), { dir, settingsDir: dir, settings: { env: { [name]: true }, mcp: { remote: { url: fixture.url, headers: { Authorization: `Bearer ${"${" + name + "}"}` } } } } });
     try {
       expect(await mcp({ action: "call", server: "remote", tool: "echo", arguments: { text: " 㐀㐁 " } }, { env })).toBe(" 㐀㐁 ");
       const request = fixture.seen.find((item) => item.method === "tools/call");
       expect(request.headers.authorization).toBe("Bearer secret-header-value");
       expect(request.headers["mcp-param-text"]).toBe(`=?base64?${Buffer.from(" 㐀㐁 ").toString("base64")}?=`);
       expect(await mcp({ action: "servers" }, { env })).not.toContain("secret-header-value");
-    } finally { await env.close(); fixture.stop(); delete process.env[name]; }
+    } finally { try { await env.close(); await Env.close(); } finally { fixture.stop(); delete process.env[name]; } }
   });
   test("URL policy and missing header variables report safe reasons", async () => {
     const dir = mkdtempSync("./ai-tmp/mcp-http-");
-    const env = await Env.open(dir, { dir, settingsDir: dir, settings: { mcp: {
+    const env = await openEnv(dir, { dir, settingsDir: dir, settings: { mcp: {
       bad: { url: "http://example.com/mcp" }, both: { url: "https://example.com", command: "x" },
       missing: { url: "http://localhost:1234/mcp", headers: { Authorization: "Bearer ${MCP_NOT_SET_223344}" } },
     } } });
@@ -387,7 +402,7 @@ describe("MCP dual-era transports", () => {
   test("HTTP transport failures demote connected status and retry on the next use", async () => {
     const fixture = startMcpHttp("modern");
     const dir = mkdtempSync("./ai-tmp/mcp-http-");
-    const env = await Env.open(mkdtempSync("./ai-tmp/env-case-"), { dir, settingsDir: dir, settings: { mcp: { remote: { url: fixture.url } } } });
+    const env = await openEnv(mkdtempSync("./ai-tmp/env-case-"), { dir, settingsDir: dir, settings: { mcp: { remote: { url: fixture.url } } } });
     try {
       const context = { env };
       await mcp({ action: "tools", server: "remote" }, context);
@@ -398,25 +413,37 @@ describe("MCP dual-era transports", () => {
       expect(await mcp({ action: "servers" }, context)).toContain("remote: failed — MCP HTTP 503");
       expect(await callMcp({ server: "remote", tool: "echo", arguments: { text: "recovered" } }, context)).toBe("recovered");
       expect((await env.tools()).get("mcp").status.connected).toEqual(["remote"]);
-      fixture.stop();
-      await expect(callMcp({ server: "remote", tool: "echo", arguments: { text: "down" } }, context)).rejects.toThrow();
+      fixture.setOffline(true);
+      await expect(callMcp({ server: "remote", tool: "echo", arguments: { text: "down" } }, context)).rejects.toThrow(/MCP HTTP 503/);
       expect((await env.tools()).get("mcp").status.connected).toEqual([]);
-    } finally { await env.close(); fixture.stop(); }
+    } finally { try { await env.close(); await Env.close(); } finally { fixture.stop(); } }
   });
-  test("settings refresh closes changed transport and updates connected status", async () => {
+  test("settings refresh changes only the calling view and static close tears down both transports", async () => {
     const fixture = startMcpHttp("modern");
     const dir = mkdtempSync("./ai-tmp/mcp-http-");
-    const env = await Env.open(mkdtempSync("./ai-tmp/env-case-"), { dir, settingsDir: dir });
+    const env = await openEnv(mkdtempSync("./ai-tmp/env-case-"), { dir, settingsDir: dir });
     env.settings.mcp = { remote: { url: fixture.url } };
     await toolsRefresh(env);
+    const peerDir = mkdtempSync("./ai-tmp/mcp-http-peer-");
+    const peer = await openEnv(peerDir, { dir: peerDir, settingsDir: peerDir, settings: { mcp: { remote: { url: fixture.url } } } });
     try {
       await mcp({ action: "tools", server: "remote" }, { env });
-      const transport = env._mcpServers.entries.get("remote").client.transport;
+      const client = env._mcpServers.entries.get("remote").client;
+      const transport = client.transport;
+      expect(await callMcp({ server: "remote", tool: "echo", arguments: { text: "shared" } }, { env: peer })).toBe("shared");
+      expect(peer._mcpServers.entries.get("remote").client).toBe(client);
       env.settings.mcp = { remote: { url: `${fixture.url}?changed=1` } };
       await toolsRefresh(env);
-      expect(transport.closed).toBe(true);
+      expect(transport.closed).toBe(false);
       expect((await env.tools()).get("mcp").status.connected).toEqual([]);
       expect(await mcp({ action: "servers" }, { env })).toContain("remote: ready (connects on first use)");
-    } finally { await env.close(); fixture.stop(); }
+      expect(await callMcp({ server: "remote", tool: "echo", arguments: { text: "old view" } }, { env: peer })).toBe("old view");
+      expect(await callMcp({ server: "remote", tool: "echo", arguments: { text: "new view" } }, { env })).toBe("new view");
+      const changed = env._mcpServers.entries.get("remote").client;
+      expect(changed).not.toBe(client);
+      await Env.close();
+      expect(transport.closed).toBe(true);
+      expect(changed.closed).toBe(true);
+    } finally { try { await env.close(); await Env.close(); } finally { fixture.stop(); } }
   });
 });

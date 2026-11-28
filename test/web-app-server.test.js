@@ -407,6 +407,8 @@ test("projects are pinned to projects.json, served at the next start, and remove
     expect((await waitFor(all, (m) => m.type === "projects" && m.projects.every((p) => p.path !== path)))?.projects.some((p) => p.path === restarted.folder)).toBe(true);
     await Env.settingsFlush();
     expect(projectsFile()[path]).toBeUndefined();
+    // The following refusal is specifically for the only remaining served project.
+    expect(all.findLast((m) => m.type === "projects").projects.map((project) => project.path)).toEqual([restarted.folder]);
     root.send(JSON.stringify({ type: "project.remove", path: restarted.folder }));
     expect((await waitFor(all, (m) => m.type === "error")).message).toContain("last served project");
     root.close(); own.close();

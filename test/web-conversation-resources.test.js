@@ -8,10 +8,9 @@ test("conversation resources deduplicate messages and tool results", () => {
     { kind: "tool", output: "https://example.com/?a=1&b=2", name: "file-read", args: { path: "docs/readme.md" } },
     { text: "[Read](docs/readme.md)" },
   ]);
-  expect(result.links).toHaveLength(2);
+  expect(result.links).toHaveLength(1);
   expect(result.links[0].destination).toBe("https://example.com/?a=1&b=2");
   expect(result.links[0].sources).toEqual([0, 1]);
-  expect(result.links[1].sources).toEqual([1, 2]);
 });
 
 test("resource index excludes code, unsafe destinations and unfinished streams", () => {
@@ -20,19 +19,55 @@ test("resource index excludes code, unsafe destinations and unfinished streams",
     { text: "https://unfinished.example", done: false },
     { attachments: [{ url: "javascript:alert(1)", name: "bad" }] },
   ]).links).toEqual([]);
+  const unsafeImages = "![bad](javascript:alert) ![data](data:image/png;base64,abc)";
+  expect(renderMarkdown(unsafeImages)).not.toContain("<img ");
+  expect(conversationResources([{ text: unsafeImages }])).toEqual({ links: [], media: [] });
 });
 
-test("images include attachments, local files and explicit remote image links without image requests", () => {
+test("transcript renders direct remote images while indexing attachments, local files and image links", () => {
   const source = "![Chart](https://example.com/chart?id=1) [Photo](images/photo.png)";
-  expect(renderMarkdown(source)).not.toContain("<img");
+  const html = renderMarkdown(source);
+  expect(html).toContain('<img src="https://example.com/chart?id=1" alt="Chart"');
+  expect(html).toContain('referrerpolicy="no-referrer"');
+  expect(html).toContain('data-local-file="images/photo.png"');
   const result = conversationResources([
     { text: source },
     { attachments: [{ name: "upload.png", mime: "image/png", url: "media/key/0/1/version" }] },
     { kind: "tool", name: "file-read", args: { path: "images/photo.png" } },
   ]);
-  expect(result.media).toHaveLength(3);
+  expect(result.links.map((entry) => entry.destination)).toEqual(["https://example.com/chart?id=1"]);
+  expect(result.media.map((entry) => entry.destination)).toEqual([
+    "https://example.com/chart?id=1", "images/photo.png", "media/key/0/1/version",
+  ]);
   expect(result.media[0].label).toBe("Chart");
   expect(result.media[1].sources).toEqual([0, 2]);
+});
+
+test("image resource labels preserve escaped alt text without treating it as markup", () => {
+  const destination = 'https://example.com/a_b.png?x="&y=2';
+  const label = '**label** " onerror="bad <tag> & &lt;';
+  const result = conversationResources([{ text: `![${label}](${destination})` }]);
+  expect(result.media).toHaveLength(1);
+  expect(result.media[0].destination).toBe(destination);
+  expect(result.media[0].label).toBe(label);
+  expect(result.links[0]).toBe(result.media[0]);
+});
+
+test("image extraction ignores raw HTML, code images and unsafe image destinations", () => {
+  const result = conversationResources([{ text: '<img src="https://example.com/raw.png" alt="Raw">\n\n`![Code](https://example.com/code.png)`\n\n![Unsafe](javascript:alert) ![Inline](data:image/png;base64,abc)' }]);
+  expect(result).toEqual({ links: [], media: [] });
+});
+
+test("image resource labels follow alt text edits for the same destination", () => {
+  const block = { text: "![First](https://example.com/image)" };
+  expect(conversationResources([block]).media[0].label).toBe("First");
+  block.text = "![Second](https://example.com/image)";
+  expect(conversationResources([block]).media[0].label).toBe("Second");
+});
+
+test("image resource labels retain empty-alt fallback and local or formatted link labels", () => {
+  const result = conversationResources([{ text: '![](https://example.com/empty) ![Local](images/local.png) [**Photo**](https://example.com/photo.png)' }]);
+  expect(result.media.map(({ label }) => label)).toEqual(["https://example.com/empty", "Local", "Photo"]);
 });
 
 test("cached extraction follows mutations and conversation clearing", () => {
@@ -43,10 +78,9 @@ test("cached extraction follows mutations and conversation clearing", () => {
   expect(conversationResources([])).toEqual({ links: [], media: [] });
 });
 
-test("inline filename references and unavailable attachments stay discoverable", () => {
+test("Links excludes inline filenames and unavailable attachments", () => {
   const result = conversationResources([{ text: "See `docs/notes.md`.\n\n```\n`ignored.md`\n```", attachments: [{ name: "report.pdf" }] }]);
-  expect(result.links.map((item) => item.label)).toEqual(["docs/notes.md", "report.pdf"]);
-  expect(result.links[1].unavailable).toBe(true);
+  expect(result.links).toEqual([]);
 });
 
 class Node {
@@ -68,6 +102,7 @@ test("resource view retains unchanged DOM, filters locally and gates image reque
     const root = container.children[0];
     const list = root.children[3];
     const row = list.children[0];
+    expect(row.children[0].textContent).toBe("Chart");
     expect(row.children.some((node) => node.tagName === "img")).toBe(false);
     mountResources(container, "media", state);
     expect(list.children[0]).toBe(row);
@@ -131,7 +166,7 @@ test("compacted resources remain indexed and searchable without transcript dupli
     attachments: [{ name: "photo.png", mime: "image/png", url: "media/key/0/1/version" }],
   }] }, { kind: "text", text: "Summary without links", done: true }];
   const result = conversationResources(blocks);
-  expect(result.links.map((entry) => entry.destination)).toEqual(["chart.svg", "https://example.com/archive", "media/key/0/1/version"]);
+  expect(result.links.map((entry) => entry.destination)).toEqual(["https://example.com/archive"]);
   expect(result.media).toHaveLength(2);
   expect(result.links[0].contexts[0].text).toContain("earlier diagram");
   expect(blocks).toHaveLength(2);

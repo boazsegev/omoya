@@ -76,13 +76,13 @@ test("agent trees flatten deep chains in preorder without recursive subtree arra
   expect(visits).toBe(2);
 });
 
-test("agent display order sorts roots and children by name without mutating the packet", () => {
+test("agent display order sorts roots by name and preserves worker activity order without mutating the packet", () => {
   const agents = [
     { id: "z", name: "Zulu", children: [{ id: "z2", name: "zebra" }, { id: "z1", name: "Alpha" }] },
     { id: "a", name: "Beta", children: [] },
   ];
   expect(sortedAgents(agents).map((a) => a.name)).toEqual(["Beta", "Zulu"]);
-  expect(sortedAgents(agents)[1].children.map((a) => a.name)).toEqual(["Alpha", "zebra"]);
+  expect(sortedAgents(agents)[1].children.map((a) => a.name)).toEqual(["zebra", "Alpha"]);
   expect(agents.map((a) => a.name)).toEqual(["Zulu", "Beta"]);
   agents[0].name = "Aardvark";
   expect(sortedAgents(agents).map((a) => a.name)).toEqual(["Aardvark", "Beta"]);

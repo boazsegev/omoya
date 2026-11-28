@@ -299,7 +299,7 @@ export function toolDescription(env) {
   const projects = env?.settings?.projects ? projectListing(env).join("; ") : "this (your own project)";
   return { resource: {
     fn: resource, safe: true, readOnly: (args) => !hasTarget(args), trusted: true,
-    description: `List, read or copy files of a skill or a project. A path missing from a skill is looked up in the project of the same name. Copies never overwrite: an existing destination is saved as "<name> 002.<ext>". Symbolic links are never followed: searches and listings skip them; copies refuse them. Projects: ${projects}.`,
+    description: `List, read or copy files of a skill or a project. A path missing from a skill is looked up in the project of the same name. Copies never overwrite existing files. Symbolic links are skipped in listings and refused in copies. Projects: ${projects}.`,
     inputSchema: { type: "object", properties: {
       name: { type: "string", description: "Skill or project name." },
       path: { type: "string", description: "File, folder or glob relative to the skill or project root. Omit for the root. Folders and glob matches list automatically without target." },

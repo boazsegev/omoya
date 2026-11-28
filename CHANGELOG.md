@@ -4,17 +4,76 @@ Releases are listed newest first. The embedded library follows [Semantic Version
 
 ## [Unreleased]
 
+## [0.3.6] - 2026-12-18
+
+[Changes since 0.3.5](https://github.com/boazsegev/omoya/compare/0.3.5...0.3.6).
+
+### Added
+
+- `web-fetch` accepts HTTP `method`, string-valued `headers`, and a string `body` for API requests. GET and HEAD reject bodies; local files reject HTTP options. Mutating methods require write permission and return redirects without following them. Custom HTTP requests use the package client, bypass provider/MCP routing and caches, and are not automatically replayed; cross-origin read redirects strip sensitive custom headers.
+- `web-fetch.target` saves complete HTTP responses or local files without the inline provenance wrapper or paging limits, returning `{status, headers, path, bytes}`. HTML/XHTML converts to Markdown with a `.md` filename; other formats preserve exact bytes and the requested filename. `raw: true` skips HTML conversion, preserving original bytes when saving and returning unconverted text inline. Saving requires write permission and uses guarded atomic writes.
+- `web-fetch.offset` and `web-fetch.limit` page inline results by Unicode character, with a continuation offset when more content remains. Paging also applies to textual provider and MCP results.
+- TUI and Web composers expand registered `/prompt` or `//prompt` references at the start of later lines, alongside surrounding text, and offer prompt completion there. Expansion fills the composer for review rather than sending immediately; inserted prompt bodies are not expanded recursively.
+- TUI file-tool headers link explicit file paths, including splice sources and targets, to files relative to the viewed agent's folder.
+- Web Files adds “Files read” and “Files changed” lists for the selected agent's recorded file activity. These lists are agent-local, in-memory records, not a complete filesystem audit.
+- Web Markdown displays direct HTTP(S) images inline, with lazy loading and no referrer header. Viewing a conversation can therefore contact the image hosts.
+- Bundled `housekeeping` and `proofread` prompts support project maintenance and focused proofreading.
+- `job-schedule` accepts `schedule: {once: true}` to create or reset a one-shot task. Its model-facing schema now advertises structured schedules with exactly one of `once`, `at`, or `every`, and an optional `days` array for recurring schedules; legacy schedule strings remain accepted at runtime.
+
+### Changed
+
+- **BREAKING:** MCP connections are owned globally by the `Env` class and shared across Env instances with matching server configuration and credentials. Closing or refreshing an instance no longer stops a connection, even when no instances still use it. Embedders that relied on instance teardown for MCP shutdown must await static `Env.close()` when shared connections should stop; it does not close project Envs.
+- **BREAKING:** Playwright MCP launch arguments pass through unchanged: Omoya no longer supplies a unique browser profile or appends a launch identifier to `--user-data-dir`. Configure distinct profile paths or Playwright's `--isolated` mode when independent connections or Omoya processes must not share or contend for a persistent browser profile.
+- `Agent.children` and the Web worker tree list newly created and recently messaged or replying workers first. `Agent.EVENT.CHILD_ACTIVITY` reports direct-worker message activity.
+- `request` and `worker-create` no longer embed model inventories in their schemas; use `worker-status({models:true})` to discover available models. Explicit model names are trimmed, and omission aliases such as `inherit`, `default`, and `auto` use the caller's current model.
+- Web HTML previews open directly in a sandboxed page rather than an iframe inside the preview wrapper. Scripts, forms, and remote resource requests remain disabled.
+- Web sidebar Links lists external HTTP(S) destinations rather than local file references; Media continues to include local and remote images.
+
+### Fixed
+
+- Shared MCP connections retain stable configuration and credential identity after an originating environment changes or removes its server settings, preventing later callers from reusing corrupted connection data.
+- Settings polling no longer overwrites newer local edits with an older asynchronous read after saving, preventing deleted project pins from reappearing in memory.
+- Web Media preserves image alt text as resource labels, including escaped characters.
+- Read-only root agents can use the `request` tool, including to reply to contacts, when `can.request` permits it. Read-only responders no longer lose their reply tool solely because they cannot write files.
+- `web-fetch` decodes Unicode byte order marks and HTML/XML encoding declarations, in addition to HTTP charset headers, preventing garbled text when converting documents that are not UTF-8.
+- Web file-tool cards link all explicit paths, including splice sources and targets, rather than only a matching argument summary.
+- Switching Web agents clears the previous transcript when the new session packet has no history. Files, Links, and Media views keep state separate across agent/session switches, and changing sidebar modes resets the shared scroll position.
+
+## [0.3.5] - 2026-11-28
+
 ### Added
 
 - `IO.fileSupports(mime)` queries provider-declared file support for the current endpoint and model without network access. Provider plugins can declare a synchronous `capabilities.files` predicate.
 - `web-fetch` reads `file://<agent-relative-path>` HTML, text and JSON files through its existing conversion pipeline. Local reads are bounded, reject symlinks and traversal, bypass remote backends and do not cache results.
 - Bundled `md2docx` converts Markdown files into styled sibling DOCX files using Omoya Markdown and guarded atomic writes, without a mandatory third-party dependency. Remove any custom `md2docx` tool wrapper before upgrading to avoid duplicate tool names.
 - Web tool cards link the paths of file tools (`file-*` and legacy `read`, `write`, `edit`, `splice`) to existing project files and folders, using the same preview or reveal rules as the sidebar and Markdown links; missing paths and calls still being written stay plain text.
+- Markdown renders a built-in subset of Mermaid flowcharts, sequence diagrams, and pie charts without dependencies. Web conversations and previews can enhance diagrams with a locally installed `mermaid` package, served from the same origin in a sandboxed frame; unsupported diagrams retain their source when enhancement is unavailable.
+- Web Markdown links open supported project files in previews and reveal other existing targets in the host file explorer where available. Image previews and a preview-page “Show File” action extend file navigation; email addresses and `mailto:` links open an email client.
+- Web sidebar Links and Media views collect URLs, local file references, tool file paths, and attachments from the current conversation. Compaction preserves conversation links and media for these views without adding them to provider history.
+- The desktop Web sidebar can be resized by dragging its divider or using the keyboard.
+- Dropping an external file into the Web composer inserts a project-file reference when its name, size, and contents match a unique project file; unmatched files remain attachments.
+- `Env.projectNames(projects)` and `Env.projectLabel(projects, name)` provide canonical reachable-project names and display labels without exposing folder paths.
 
 ### Changed
 
 - `file-read` defaults to `binary: "auto"` (also `false`): files use native processing only when the active provider declares support; otherwise they retain text/hex output. Use `binary: "force"` (also `true`) for hex and byte ranges. Supported files are sent whole. Plugins without a file capability declaration fall back to text/hex for this tool; existing attachments from other tools retain their legacy handling.
 - Endpoint and MCP OAuth redirects now land on an Omoya-styled confirmation page that follows the system light or dark mode and explains a failed redirect. The Web sign-in dialog closes automatically after a successful sign-in, with no Done button.
+- Web saved-session lists initially show the ten newest sessions per project, with expansion and full-history search on demand. Cached listings and unchanged-state suppression reduce repeated disk reads and idle Web updates.
+- Matching MCP server configurations and credentials now share a connection across environments in one Omoya process. The first connecting environment supplies the stdio working directory; closing or refreshing another environment releases only its lease, and the last lease closes the connection.
+- MCP catalogs honor server TTL hints on demand; missing or invalid TTLs make catalogs immediately stale, and OAuth catalogs refresh on every use. HTTP header-schema mismatches trigger one catalog refresh and retry; invalid header annotations exclude the affected tool.
+- MCP tool discovery includes each remote tool's `inputSchema`, and failed calls report the server's error details.
+- `Agent.request` ignores `safe` and `model` when contacting an existing agent; these options apply only when creating a new agent.
+
+### Removed
+
+- Removed the bundled `author` prompt. Use the `document-author` skill for long documents and source-heavy writing.
+
+### Fixed
+
+- MCP cancellation no longer lets one caller abort a connection handshake shared by other callers. Modern cancellation notifications include the required protocol metadata, and closing an environment waits for its MCP cleanup.
+- Sandbox and daemon shutdown kill owned detached process groups, including descendants left behind after their group leader exits, rather than leaving background processes running.
+- Markdown handles continued and nested list content, longer backtick and tilde fences, and escaped brackets in link labels more consistently. Web prose and lists detect their text direction independently while code remains left-to-right.
+- Web session search includes saved session names and ignores stale search responses, preventing older results from replacing the current query.
 
 ## [0.3.4] - 2026-11-22
 

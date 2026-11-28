@@ -18,6 +18,9 @@ export function localFetchPath(url) {
 export async function readLocalFetch(url, context, maxBytes) {
   const path = localFetchPath(url);
   const state = createReadState(context);
+  // Full saved artifacts are not read-query scans; retain path/time guards but
+  // do not impose the inline scan byte budget on the complete local file.
+  if (maxBytes === Infinity) state.budgets.scanBytes = Infinity;
   try {
     const { abs } = await guardedPath(path, state);
     const { handle, metadata } = await openReadFile(abs, state);

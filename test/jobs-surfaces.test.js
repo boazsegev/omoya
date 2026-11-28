@@ -16,6 +16,17 @@ async function cli(root, ...args) {
 }
 async function tree(path) { const result = {}; for (const entry of await fs.readdir(path, { withFileTypes: true })) result[entry.name] = entry.isDirectory() ? await tree(join(path, entry.name)) : await fs.readFile(join(path, entry.name), "utf8"); return result; }
 describe("manual Jobs surfaces", () => {
+  test("canonical once object creates and resets a one-shot schedule", async () => {
+    const { env } = await fixture();
+    await jobSchedule({ action: "create", filename: "once.md", prompt: "work", schedule: { once: true } }, { env });
+    expect((await jobSchedule({ action: "read", filename: "once.md" }, { env })).task.metadata.schedule).toBe("once");
+    await jobSchedule({ action: "update", filename: "once.md", schedule: { every: "1h", days: ["mon"] } }, { env });
+    await jobSchedule({ action: "update", filename: "once.md", schedule: { once: true } }, { env });
+    expect((await jobSchedule({ action: "read", filename: "once.md" }, { env })).task.metadata.schedule).toBe("once");
+    for (const schedule of [{ once: false }, { once: true, every: "1h" }, { once: true, days: ["mon"] }]) {
+      await expect(jobSchedule({ action: "update", filename: "once.md", schedule }, { env })).rejects.toThrow(/schedule/);
+    }
+  });
   test("CRUD changes only tasks, never lifecycle, even with dead daemon residue; diagnostics name the problem", async () => {
     const { root, paths, env } = await fixture();
     const before = await tree(paths.root), scheduler = new Proxy({}, { get() { throw new Error("scheduler must not be touched"); } });

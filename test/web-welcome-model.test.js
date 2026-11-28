@@ -1,17 +1,47 @@
 import { expect, test } from "bun:test";
 import { session } from "../lib/app/web/public/app/orchestrators/session.js";
-test("hello refreshes the server version and invalidates the sidebar", () => {
+test("hello refreshes the version and sidebar while transitioning between empty and populated history", () => {
   const invalidations = [];
+  const histories = [];
   const ctx = {
-    state: { agent: null, composerByAgent: new Map(), version: "old" },
+    state: { agent: null, blocks: [{ kind: "text", text: "stale" }], composerByAgent: new Map(), version: "old" },
     showThrottle() {},
+    setHistory: (history, preserveRows) => {
+      histories.push({ history, preserveRows });
+      ctx.state.blocks = history;
+    },
     invalidate: (region) => invalidations.push(region),
   };
   session.packets.hello(ctx, { version: "0.3.2" });
   expect(ctx.state.version).toBe("0.3.2");
+  expect(ctx.state.blocks).toEqual([]);
+  expect(histories).toEqual([{ history: [], preserveRows: false }]);
   expect(invalidations).toContain("sidebar");
-  session.packets.hello(ctx, {});
+
+  const agent = { id: "one", project: "project" };
+  const history = [{ kind: "text", text: "previous answer", done: true }];
+  invalidations.length = 0;
+  session.packets.hello(ctx, { agent, history });
   expect(ctx.state.version).toBeNull();
+  expect(ctx.state.agent).toBe(agent);
+  expect(ctx.state.blocks).toBe(history);
+  expect(histories.at(-1)).toEqual({ history, preserveRows: false });
+  expect(invalidations).toContain("sidebar");
+
+  session.packets.hello(ctx, { agent: { ...agent }, history: [] });
+  expect(ctx.state.blocks).toEqual([]);
+  expect(histories.at(-1)).toEqual({ history: [], preserveRows: true });
+
+  session.packets.hello(ctx, { agent, history });
+  expect(histories.at(-1)).toEqual({ history, preserveRows: true });
+  const historyCalls = histories.length;
+  session.packets.hello(ctx, { agent: { ...agent } });
+  expect(histories).toHaveLength(historyCalls);
+  expect(ctx.state.blocks).toBe(history);
+  session.packets.hello(ctx, {});
+  expect(ctx.state.agent).toBeNull();
+  expect(ctx.state.blocks).toEqual([]);
+  expect(histories.at(-1)).toEqual({ history: [], preserveRows: false });
 });
 
 test("model settings refresh the already mounted welcome without replacing it", async () => {

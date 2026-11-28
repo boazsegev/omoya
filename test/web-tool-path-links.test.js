@@ -15,7 +15,7 @@ class Element {
   get firstElementChild() { return this.childNodes[0] ?? null; }
   get lastElementChild() { return this.childNodes.at(-1) ?? null; }
   get classList() { return { contains: (name) => this.className.split(" ").includes(name) }; }
-  get textContent() { return this.text ?? this.childNodes.map((child) => child.textContent).join(""); }
+  get textContent() { return this.childNodes.length ? this.childNodes.map((child) => child.textContent).join("") : this.text ?? ""; }
   set textContent(value) { this.text = String(value); this.replaceChildren(); }
   get innerHTML() { return this.html ?? ""; }
   set innerHTML(value) { this.html = value; this.replaceChildren(); }
@@ -75,6 +75,11 @@ test("tool cards link existing paths, keep summary text and stay inert for missi
     await settle();
     expect(splice.querySelector(".tool-paths").querySelectorAll("a").map((link) => link.textContent)).toEqual(["notes.md", "other.md"]);
     expect(anchors(splice).every((link) => link.href)).toBe(true);
+
+    const search = card({ name: "file-read", args: { command: "inspect", path: "notes.md" } });
+    await settle();
+    expect(search.querySelector(".tool-args-summary").textContent).toBe("inspect · notes.md");
+    expect(anchors(search)[0].href).toContain("path=notes.md");
 
     const before = requests.length;
     const composing = card({ name: "file-read", args: '{"path":"par', done: false, state: "composing" });

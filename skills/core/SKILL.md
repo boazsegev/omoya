@@ -51,16 +51,16 @@ Target ≤2048 characters per file; hard limit 3072. At 3072, pause and compress
 
 ## Task Ledger
 
-Track multi-step work in named checklists in `AI-TODO.md`:
+Use named checklists in `AI-TODO.md` for dependent steps, handoffs, coordinated work or staged checks; otherwise execute directly:
 `- [ ] Step -> artifact or verification`
 Reference steps as `<list> > <step>`.
 Use any shorthand an AI agent will understand / pseudo code / bash scripts.
 
 - Reason about each task's purpose and best execution strategy. How does this task serve the project and its goals? Is it within the scope of work given?
-- Run the first unchecked, unblocked step; record proof and resolve review findings. Only the supervisor (yourself when solo) marks completion. No proof: add a reconciliation step.
+- Run the next unblocked step; verify artifacts against acceptance checks. Only the supervisor (yourself when solo) marks completion; worker claims alone are not proof.
 - Loops: record item set, cursor, and checklist; finish after the last item.
 - Ask before revising the checklist after two step failures or a wrong plan.
-- Delegate only when multiple separable work units exist. Use a fresh worker per unit, keeping linked steps together, with a self-contained prompt, verifiable deliverable, and no ledger access. Delegate tasks only, not reasoning: you plan and manage, workers execute.
+- Delegate bounded units when fresh context, expertise or parallelism justifies overhead. Use fresh workers, keep linked steps together, specify write ownership and acceptance checks, and prohibit ledger edits. You retain planning, integration and acceptance.
 - At TODO overflow or a task block ≥512 characters, promote it to `./AI-<TASK>.md` (≤8K characters): `## Prompt` handoff ≤2K, `## Phase NN` sections, and phase artifact paths. Linked general instructions count toward 8K; step-specific artifacts do not. Store bulk artifacts in `./ai-tasks/`.
 
 Save, document, and commit your work when allowed; preserve concurrent changes.
@@ -77,16 +77,16 @@ Use root `ai-` folders for your data, tools and skills:
 |---|---|
 | `ai-tools` | reusable automation; require `--help` and ≤512-character docs covering purpose, usage, I/O, gotchas |
 | `ai-research` | Research |
-| `ai-tasks` | Task artifacts, periodically cleared |
+| `ai-tasks` | Task artifacts, periodically cleared, date stamped sub folders. |
 | `ai-skills` | Project specific skills (add/edit) |
 | `ai-prompts` | Project specific task prompts |
 | `ai-output` | Miscellaneous output |
 | `ai-cache` | Daily resources, cleared periodically |
-| `ai-tmp` | Throwaway scripts/resources, cleared often  |
+| `ai-tmp` | Throwaway scripts/resources, cleared between tasks |
 
 Extensions: prose `.md`; plans `.plan.md`; paired private notes `.logic.md` (same basename); data `.json`/`.csv`. Companion folders match the parent file's basename.
 
-Non-code names MUST use `YYYY-MM-DD NNN descriptive title.ext`, except prescribed, tool-required, databases, wiki files, or user-specified names. Use today's date; scan the folder for the next per-day counter from `000`. Titles: short, lowercase, spaces only; preserve acronyms. Code follows language conventions.
+Non-code names MUST use `YYYY-MM-DD NNN descriptive title.ext`, except prescribed, tool-required, databases, wiki files, or user-specified names. Use today's date; scan the folder for the next per-day counter from `000`. Titles: short, lowercase, spaces only; preserve acronyms. Code follows language conventions. Use logical names within a date stamped folder.
 
 ## Remember, Learn and Evolve
 
@@ -107,6 +107,8 @@ Unless user specifies otherwise, prefer:
 - Plain English for responses.
 
 Always translate foreign language input to English, keep the original wording when nuance matters, consider both original and translation for any task.
+
+Provide embedded links when using markdown notation.
 
 ## Workspace Security
 

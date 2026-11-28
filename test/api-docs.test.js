@@ -276,16 +276,45 @@ describe("generated API documentation", () => {
     }
   }, 20_000);
 
-  test("compact schemas retain object fields and prose for mixed-shape inputs", async () => {
+  test("compact schemas retain the current structured schedule and preview fields", async () => {
     const text = await generate();
+    const section = (name) => text.split(`### \`Env.toolDescription.${name}.inputSchema\`\n\n\`\`\`schema\n`)[1]?.split("\n```")[0];
     for (const name of ["file-edit", "file-write"]) {
-      const section = text.split(`### \`Env.toolDescription.${name}.inputSchema\`\n\n\`\`\`schema\n`)[1]?.split("\n```")[0];
-      expect(section).toContain('"path');
-      expect(section).not.toBe('"unknown"');
+      expect(section(name)).toContain('"path');
+      expect(section(name)).not.toBe('"unknown"');
     }
     expect(text).toContain('"glob?": "string"');
-    expect(text).toContain('"forms": "Task schedule: a string');
-    expect(text).toContain('"forms": "Optional focused preview: a plain string');
+    const schedule = section("job-schedule");
+    expect(schedule).toContain('"schedule?": {');
+    expect(schedule).toContain('"once?": [true]');
+    expect(schedule).toContain('"at?": {\n      "array": "string",');
+    expect(schedule).toContain('"every?": "string"');
+    expect(schedule).toContain('"days?": {\n      "array": ["sun", "mon", "tue", "wed", "thu", "fri", "sat"],');
+    expect(schedule).not.toContain('"forms"');
+    const question = section("question");
+    expect(question).toContain('"preview?": {');
+    for (const field of ["content", "language", "title"]) expect(question).toContain(`"${field}?": "string"`);
+    expect(question).toContain('"type?": ["text", "code"]');
+    expect(question).not.toContain('"forms"');
+  }, 20_000);
+
+  test("the full reference preserves structured-input and mixed-shape patch prose", async () => {
+    const tools = toolCatalog(await collect()).tools;
+    const schedule = tools.find(({ name }) => name === "job-schedule").inputSchema.properties.schedule;
+    expect(schedule.type).toBe("object");
+    expect(schedule.description).toBe("Use exactly one of once, at or every. Omit on create for one-shot execution; omit on update to preserve the schedule.");
+    const preview = tools.find(({ name }) => name === "question").inputSchema.properties.questions.items.properties.options.items.properties.preview;
+    expect(preview.type).toBe("object");
+    expect(preview.description).toBe("Optional text or code preview; add title or language when useful.");
+    const patch = tools.find(({ name }) => name === "note-write").inputSchema.properties.notes.additionalProperties;
+    expect(patch.type).toBeUndefined(); // No object-only type: null is a meaningful patch.
+    expect(Object.keys(patch.properties).sort()).toEqual(["content", "summary", "type"]);
+    expect(patch.description).toBe("Patch for this title: set fields merge in (nested objects merge, arrays and scalars replace); a null field deletes it; a null patch deletes the note.");
+    const reference = await renderApiReference();
+    for (const [name, input] of [["job-schedule", schedule], ["question", preview], ["note-write", patch]]) {
+      const section = reference.split(`### \`${name}\`\n\n`)[1]?.split("\n### ")[0];
+      expect(section).toContain(JSON.stringify(input.description));
+    }
   }, 20_000);
 
   test("API.md regenerates from the live tree on every run", async () => {

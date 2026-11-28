@@ -805,9 +805,9 @@ Catalogs use server TTL hints on demand, not background polling. Missing or inva
 
 #### MCP process ownership
 
-MCP connections are shared across environments in one Omoya process when the server name, configuration and effective credentials match. OAuth connections also require the same auth-store scope. The first connecting environment supplies the stdio working directory; closing or refreshing another environment releases only its lease. The last environment releases the connection.
+MCP connections belong to the Env class and are shared across environments in one Omoya process when the server name, configuration and effective credentials match. OAuth connections also require the same auth-store scope. The first connecting environment supplies the stdio working directory; that directory is not part of the pool key.
 
-For direct `playwright-mcp` and `@playwright/mcp` package launches, Omoya supplies a unique `--user-data-dir` for each MCP child launch (or appends a PID and random launch identifier to an explicit profile path). Independent connections therefore do not compete for one Chrome profile, even inside the same Omoya process. Envs leasing the same pooled MCP connection still share its browser. Attachment, isolated and config-file modes are left unchanged. Launch-specific profiles do not automatically carry logins across reconnects or process restarts; existing profiles are not copied or deleted.
+Closing or refreshing an environment drops only its view of the shared connections. Connections remain pooled even after the last environment closes. Static `Env.close()` shuts down the pool and releases global settings, but does not close project environments. Await it before stopping any host that serves those connections. Playwright launch arguments, including explicit profile paths, are passed through unchanged; shared browser connections use the configured profile.
 
 #### MCP sign-in
 

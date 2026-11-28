@@ -3,6 +3,7 @@ import { constants } from "node:fs";
 import { lstat, open, opendir } from "node:fs/promises";
 import { resolve, relative, sep } from "node:path";
 import { toolRevision } from "../../lib/tool-runtime.js";
+import Agent from "../../lib/agent.js";
 const { rejectSymlinkPath, resolveCwdPath } = await import(`../guard/resolve.js?now=${toolRevision()}`);
 
 export const READ_DEFAULTS = Object.freeze({
@@ -39,7 +40,7 @@ export function selectReadBoundary(path, scope) {
 
 export function createReadState(context, artifact = false) {
   const budgets = readBudgets(context);
-  return { budgets, artifact, scope: readScope(context), signal: context?.signal,
+  return { budgets, artifact, agent: context?.agent, scope: readScope(context), signal: context?.signal,
     deadline: Math.min(context?.deadline ?? Infinity, Date.now() + budgets.timeoutMs),
     scanned: 0, files: 0, entries: 0, output: 0,
     outputLimit: artifact ? budgets.artifactBytes : budgets.outputBytes };
@@ -108,6 +109,7 @@ export async function openReadFile(abs, state) {
     const metadata = await handle.stat();
     if (!metadata.isFile() || metadata.dev !== inspected.metadata.dev || metadata.ino !== inspected.metadata.ino) throw new Error("File changed during guarded open");
     checkReadState(state);
+    Agent.fileActivityRecord("file-read", { path: abs }, { agent: state.agent });
     return { handle, metadata };
   } catch (error) { await handle.close(); throw error; }
 }

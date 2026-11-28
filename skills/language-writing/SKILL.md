@@ -7,6 +7,8 @@ description: "Use when writing or editing any human language text output (web, d
 
 Every text is a negotiation for the reader's attention and trust: the reader can stop reading, distrust you, or do nothing. You win when you transfer knowledge clearly and earn agreement honestly.
 
+Order information so readers can follow it without unnecessary effort.
+
 ## Plan Before Writing
 
 - Define the information you're trying to communicate, what do you want the reader to know or understand.
@@ -30,6 +32,12 @@ Every text is a negotiation for the reader's attention and trust: the reader can
 - Start list items and headings with the word that sets them apart; vary how items begin.
 - Format and space for readability. Bold only key terms, and rarely.
 
+## Keep the Reader Engaged (adjust to context)
+
+- Keep engaging details when they improve understanding, interest, or momentum; cut decoration that distracts.
+- Vary sentence length and rhythm.
+- Use examples, vivid details, comparisons, or counterfactuals (“what would happen otherwise?”) when they clarify an idea or add interest.
+
 ## Earn Trust
 
 - Prefer facts to hype: replace "world-class", "cutting-edge", "revolutionary" with a number, spec, or result.
@@ -37,6 +45,7 @@ Every text is a negotiation for the reader's attention and trust: the reader can
 - Costly signals persuade; cheap ones don't. Use specific numbers, guarantees, named sources, and admitted limits.
 - Reputation compounds: build a "yes" ladder where applicable, small acceptable facts before debatable claims; one hyped claim discounts everything else you write.
 - Skeptical-engineer test: if it sounds unbelievable, add a fact or cut it.
+- Keep qualifications only if they materially change the reader’s understanding or decision. Place them where needed without burying the main point.
 - For critical texts, such as technical, academic or legal texts, always re-validate all factual claims are correct and reference proof using:
   1. primary sources when possible (first hand documented evidence);
   2. two or more secondary sources (research papers / reports); and
@@ -74,12 +83,15 @@ Sell only: place a clear call to action midway and at the end, and risk reversal
 
 ## Check Before Delivering
 
-- Could a 15-year-old (or a domain newcomer, for technical docs) explain each paragraph back?
-- Is the main point in the first sentence? Does every section beat "stop reading"?
-- Is every claim true and backed by something?
-- Is the information transfer focused and effective?
-- Is the information transfer noisy?
-- Does the output match all the rules in this skill?
+Review the draft against these questions: 
+- **Purpose:** Does it deliver the intended message or action, with the main point first?
+- **Clarity:** Can the intended reader follow the ideas and explain each paragraph's point, with unfamiliar terms explained and essential context available where needed?
+- **Focus:** Does each part contribute meaning, necessary context, or useful engagement, without repetition or filler?
+- **Engagement:** Do the tone, details, and rhythm sustain interest at a level appropriate to the reader, subject, and purpose?
+- **Trust:** Are factual claims, quotes, and links verified as required under Earn Trust, with any unresolved verification clearly flagged?
+- **Compliance:** Does the text meet the user's requirements and the applicable rules of this skill?
+
+Revise failed items, then review the revised draft again. If a check cannot be resolved with the available information or tools, ask for essential input or disclose the limitation; do not present it as passed.
 
 ## Output
 

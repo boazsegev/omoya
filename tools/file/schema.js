@@ -13,7 +13,7 @@ export function fileDescriptions() {
     // with offset/limit, the totals are of the selection.
     "file-read": {
       safe: true,
-      description: "Read one file: decoded UTF-8/UTF-16 text, provider-native files when supported by the active endpoint/model, or text/hex otherwise. Supported files are sent whole; use binary: force for byte selections. Content determines text versus binary, not the extension. Use file-search to find lines, file-list for folders.",
+      description: "Read a file or selected text/binary range. Supported media is sent whole; use binary: force for byte selections. Use file-search to find text and file-list for folders.",
       inputSchema: {
         type: "object", additionalProperties: false, required: ["path"],
         properties: {
@@ -21,7 +21,7 @@ export function fileDescriptions() {
           offset: { type: "integer", description: "First position, from 1, in the unit selected by lines; negative counts from the end. Default: 1." },
           limit: { type: "integer", minimum: 1, description: "Number of units selected by lines. Default: to the end." },
           lines: { type: "boolean", description: "true: lines; false: Unicode characters in text or bytes in binary files. Default: true for text, false for binary." },
-          binary: { type: "string", enum: ["auto", "force"], default: "auto", description: "force binary file output, defaults to auto. Also accepts true (force) or false (auto)." },
+          binary: { type: "string", enum: ["auto", "force"], default: "auto", description: "Binary handling: auto detects content; force returns bytes as hex." },
           info: { type: "boolean", default: false, description: "Return metadata and totals instead of content." },
         },
       },
@@ -81,7 +81,7 @@ export function fileDescriptions() {
     // Result: "Wrote 120 lines to x.md (created)" or "(replaced)". Not recorded for undo.
     "file-write": {
       trusted: true,
-      description: "Create or overwrite a whole text file, creating missing parent folders. Preserve existing UTF-8/UTF-16 encoding and BOM; new files use UTF-8. A leading BOM in content is not doubled when the file already has one. Not undoable; use file-edit for targeted changes.",
+      description: "Create or overwrite a whole text file, creating missing parent folders. Preserve existing encoding and BOM; new files use UTF-8. Not undoable; use file-edit for targeted changes.",
       inputSchema: {
         type: "object", additionalProperties: false, required: ["path", "content"],
         properties: {
@@ -96,7 +96,7 @@ export function fileDescriptions() {
     // Errors: no match; several matches (with their line numbers); overlapping edits.
     "file-edit": {
       trusted: true,
-      description: "Replace text in one UTF-8/UTF-16 file, preserving untouched data, encoding and BOM. Match exact text first (LF/CRLF equivalent), then tolerate trailing whitespace, smart quotes, Unicode dashes and special spaces; fuzzy use is reported. Matches must be unique unless matchAll; edits must not overlap. New text uses local newline style.",
+      description: "Replace text in a file, preserving encoding, BOM and untouched content. Matches must be unique unless matchAll; edits must not overlap. Replacements use local newline style.",
       inputSchema: {
         type: "object", additionalProperties: false, required: ["path", "edits"],
         properties: {
@@ -106,7 +106,7 @@ export function fileDescriptions() {
             items: {
               type: "object", additionalProperties: false, required: ["oldText", "newText"],
               properties: {
-                oldText: { type: "string", minLength: 1, description: "Current text; exact matching preferred, conservative whitespace/typography fallback." },
+                oldText: { type: "string", minLength: 1, description: "Current text to replace." },
                 newText: { type: "string", description: "Replacement text." },
                 matchAll: { type: "boolean", default: false, description: "Replace every occurrence." },
               },
@@ -121,7 +121,7 @@ export function fileDescriptions() {
     // Runtime also accepts false/null/empty to as insertion; published type stays integer.
     "file-splice": {
       trusted: true,
-      description: "Copy lines between existing, distinct UTF-8/UTF-16 files, preserving untouched target data, encoding and BOM; copied lines use the target's local newline style. Ranges use inclusive line numbers; target to omitted or zero inserts before from. Source stays unchanged.",
+      description: "Copy inclusive line ranges between distinct existing text files, preserving target encoding, BOM and newline style. Omit target.to to insert before target.from. Source stays unchanged.",
       inputSchema: {
         type: "object", additionalProperties: false, required: ["source", "target"],
         properties: {
@@ -138,7 +138,7 @@ export function fileDescriptions() {
             properties: {
               path: { type: "string", minLength: 1, description: "File to change." },
               from: { type: "integer", minimum: 1, description: "First line, inclusive; insertion is before this line. Line count + 1 appends." },
-              to: { type: "integer", minimum: 0, description: "Last line, inclusive. Omitted or zero inserts before from." },
+              to: { type: "integer", minimum: 0, description: "Last line, inclusive. Omit to insert before from." },
             },
           },
         },
@@ -148,7 +148,7 @@ export function fileDescriptions() {
     // Result: "Reverted <id> in x.md. Redo id: <id>". Errors: unknown id; path mismatch; drifted text.
     "file-edit-undo": {
       trusted: true,
-      description: "Reverse a file-edit or file-splice in a UTF-8/UTF-16 file by its edit id; returns a redo id. Encoding and BOM must remain unchanged. Changed text must remain at its recorded positions; whole-file writes cannot be undone.",
+      description: "Undo a recorded file-edit or file-splice; returns a redo id. Fails if affected text moved or changed, or encoding/BOM changed. Whole-file writes cannot be undone.",
       inputSchema: {
         type: "object", additionalProperties: false, required: ["path", "editId"],
         properties: {

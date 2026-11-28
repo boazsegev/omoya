@@ -121,10 +121,10 @@ export function toolDescription() {
     sandbox: true,
     inProcess: ({ background }) => background === true,
     description: "Run a Bash command in the working folder; return output and any exit code. Prefer file-list to inspect folders.",
-    inputSchema: { type: "object", properties: {
-      command: { type: "string", description: "The Bash command to run within a weak sandbox (no cd or ln).  \`\\\` is often rejected unless it matches known allowed path within this folder tree (save temporary scripts files before running them)." },
+    inputSchema: { type: "object", additionalProperties: false, properties: {
+      command: { type: "string", description: "Shell command using paths within the working folder. No cd or ln; save complex commands as scripts before running them." },
       timeout: { type: "integer", description: "Requested milliseconds timeout (default: 120000; capped at 1200000)" },
-      env: { type: "object", description: "Extra environment variables for the command." },
+      env: { type: "object", additionalProperties: { type: "string" }, description: "Extra environment variables for the command." },
       background: { type: "boolean", description: "Use for processes intended to keep running (servers, daemons, etc'); not a timeout extension. Returns process id. Inspect with process-list/process-output or stop with process-stop." },
     }, required: ["command"] },
   } };

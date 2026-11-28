@@ -1,3 +1,4 @@
+import { normalizeModel } from "./shared/model.js";
 /** Send a request (handoff, question or reply) to another root agent. */
 import { requireRequest, projectListing } from "./request/common.js";
 
@@ -17,7 +18,8 @@ function newCorrected(to, flag) {
 export async function request(args = {}, context = {}) {
   const agent = context.agent;
   if (!agent) throw new Error("Run request from an agent.");
-  const { prompt, safe, model } = args;
+  const { prompt, safe } = args;
+  const model = normalizeModel(args.model);
   const to = newCorrected(args.to, args.new);
   if (typeof to !== "string" || !to.includes("@")) throw new Error('Use to: "<name>@<project>", or to: "new:<role-name>@<project>" to start an agent.');
   if (typeof prompt !== "string" || !prompt.trim()) throw new Error("Provide a self-contained prompt.");
@@ -32,14 +34,13 @@ export async function request(args = {}, context = {}) {
 
 export function toolDescription(env) {
   const reachable = env?.settings?.projects ? projectListing(env).join("; ") : "this (your own project)";
-  const candidates = [...(env?.models?.().keys() ?? [])];
   return { request: {
-    fn: request, trusted: true,
+    fn: request, trusted: true, safe: true,
     description: `List Projects. Collaborate with a number of teams or on different projects. Not for delegating tasks (use \`worker-create\`). Not for copying resources from other projects (use \`resource\`). Collaborate with \`to: "new:<role-name>@<project>"\`; later use the <name>@<project> from the result or from a received request's label. Replies arrive as messages; finish your turn to wait. Projects: ${reachable}.`,
     inputSchema: { type: "object", additionalProperties: false, required: ["to", "prompt"], properties: {
       to: { type: "string", minLength: 3, description: "<name>@<project>, or new:<role-name>@<project> (e.g. new:api-reviewer@this) to start an agent." },
       prompt: { type: "string", minLength: 1, description: "Self-contained: include context and expected outcome. Use skill when available." },
-      model: { type: "string", description: "Model for a new agent; omit unless critical.", ...(candidates.length ? { enum: candidates } : {}) },
+      model: { type: "string", description: "Model for a new agent; omit to use your current model. Use a valid model name from the available models list; call `worker-status({models:true})` to list it." },
       safe: { type: "boolean", description: "Start the new agent read-only." },
     } },
   } };

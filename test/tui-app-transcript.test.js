@@ -544,3 +544,12 @@ test("a selected diff line copies its original source text", async () => {
   ui.stop();
   await running;
 });
+
+test("file tool header paths are links rooted in the viewed agent folder", () => {
+  const projector = createTranscriptProjector({ folder: "/work/agent" });
+  const block = { type: "toolcall", label: "file-splice", text: JSON.stringify({ source: { path: "notes #1.md" }, target: { path: "other.md" } }), group: "links", section: "Call", ordinal: 0, category: "tool" };
+  const header = projector.project([block])[0].node.children[0];
+  expect(header.content.filter((span) => span.link).map((span) => span.link)).toEqual(["file:///work/agent/notes%20%231.md", "file:///work/agent/other.md"]);
+  const composing = createTranscriptProjector({ folder: "/work/agent" }).project([{ ...block, open: true }])[0].node.children[0];
+  expect(composing.content.some((span) => span.link)).toBe(false);
+});

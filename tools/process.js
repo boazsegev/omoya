@@ -34,12 +34,12 @@ export function toolDescription() {
     "process-list": {
       fn: processList, safe: true,
       description: "List this Agent's background Bash processes.",
-      inputSchema: { type: "object", properties: {} },
+      inputSchema: { type: "object", additionalProperties: false, properties: {} },
     },
     "process-output": {
       fn: processOutput, safe: true,
       description: "Read buffered output from this Agent's background Bash process.",
-      inputSchema: { type: "object", properties: {
+      inputSchema: { type: "object", additionalProperties: false, properties: {
         id: { type: "string", description: "Process id returned by background Bash." },
         from: { type: "integer", minimum: 0, description: "Byte offset (default 0); pass the returned next offset on subsequent calls." },
       }, required: ["id"] },
@@ -51,7 +51,7 @@ export function toolDescription() {
         await context.background.stop(id);
         return context.background.join(id, 0);
       },
-      inputSchema: { type: "object", properties: {
+      inputSchema: { type: "object", additionalProperties: false, properties: {
         id: { type: "string", description: "Process id returned by background Bash." },
         timeout: { type: "integer", minimum: 0, description: "Milliseconds to wait from this call (default: 120000; capped at 1200000). Stops the process on timeout." },
       }, required: ["id"] },
@@ -59,7 +59,7 @@ export function toolDescription() {
     "process-stop": {
       fn: processStop, trusted: true,
       description: "Stop this Agent's background Bash process group. Unavailable in safe mode.",
-      inputSchema: { type: "object", properties: {
+      inputSchema: { type: "object", additionalProperties: false, properties: {
         id: { type: "string", description: "Process id returned by background Bash." },
       }, required: ["id"] },
     },
