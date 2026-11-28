@@ -4,17 +4,42 @@ Releases are listed newest first. The embedded library follows [Semantic Version
 
 ## [Unreleased]
 
+## [0.3.5] - 2026-11-28
+
 ### Added
 
 - `IO.fileSupports(mime)` queries provider-declared file support for the current endpoint and model without network access. Provider plugins can declare a synchronous `capabilities.files` predicate.
 - `web-fetch` reads `file://<agent-relative-path>` HTML, text and JSON files through its existing conversion pipeline. Local reads are bounded, reject symlinks and traversal, bypass remote backends and do not cache results.
 - Bundled `md2docx` converts Markdown files into styled sibling DOCX files using Omoya Markdown and guarded atomic writes, without a mandatory third-party dependency. Remove any custom `md2docx` tool wrapper before upgrading to avoid duplicate tool names.
 - Web tool cards link the paths of file tools (`file-*` and legacy `read`, `write`, `edit`, `splice`) to existing project files and folders, using the same preview or reveal rules as the sidebar and Markdown links; missing paths and calls still being written stay plain text.
+- Markdown renders a built-in subset of Mermaid flowcharts, sequence diagrams, and pie charts without dependencies. Web conversations and previews can enhance diagrams with a locally installed `mermaid` package, served from the same origin in a sandboxed frame; unsupported diagrams retain their source when enhancement is unavailable.
+- Web Markdown links open supported project files in previews and reveal other existing targets in the host file explorer where available. Image previews and a preview-page “Show File” action extend file navigation; email addresses and `mailto:` links open an email client.
+- Web sidebar Links and Media views collect URLs, local file references, tool file paths, and attachments from the current conversation. Compaction preserves conversation links and media for these views without adding them to provider history.
+- The desktop Web sidebar can be resized by dragging its divider or using the keyboard.
+- Dropping an external file into the Web composer inserts a project-file reference when its name, size, and contents match a unique project file; unmatched files remain attachments.
+- `Env.projectNames(projects)` and `Env.projectLabel(projects, name)` provide canonical reachable-project names and display labels without exposing folder paths.
 
 ### Changed
 
 - `file-read` defaults to `binary: "auto"` (also `false`): files use native processing only when the active provider declares support; otherwise they retain text/hex output. Use `binary: "force"` (also `true`) for hex and byte ranges. Supported files are sent whole. Plugins without a file capability declaration fall back to text/hex for this tool; existing attachments from other tools retain their legacy handling.
 - Endpoint and MCP OAuth redirects now land on an Omoya-styled confirmation page that follows the system light or dark mode and explains a failed redirect. The Web sign-in dialog closes automatically after a successful sign-in, with no Done button.
+- Web saved-session lists initially show the ten newest sessions per project, with expansion and full-history search on demand. Cached listings and unchanged-state suppression reduce repeated disk reads and idle Web updates.
+- Matching MCP server configurations and credentials now share a connection across environments in one Omoya process. The first connecting environment supplies the stdio working directory; closing or refreshing another environment releases only its lease, and the last lease closes the connection.
+- Playwright MCP launches use a unique browser profile per child launch, including when an explicit `--user-data-dir` is supplied. Shared connections still share a browser; attachment, isolated, and config-file modes are unchanged. Logins in launch-specific profiles do not carry across reconnects or restarts; existing profiles are not copied or deleted.
+- MCP catalogs honor server TTL hints on demand; missing or invalid TTLs make catalogs immediately stale, and OAuth catalogs refresh on every use. HTTP header-schema mismatches trigger one catalog refresh and retry; invalid header annotations exclude the affected tool.
+- MCP tool discovery includes each remote tool's `inputSchema`, and failed calls report the server's error details.
+- `Agent.request` ignores `safe` and `model` when contacting an existing agent; these options apply only when creating a new agent.
+
+### Removed
+
+- Removed the bundled `author` prompt. Use the `document-author` skill for long documents and source-heavy writing.
+
+### Fixed
+
+- MCP cancellation no longer lets one caller abort a connection handshake shared by other callers. Modern cancellation notifications include the required protocol metadata, and closing an environment waits for its MCP cleanup.
+- Sandbox and daemon shutdown kill owned detached process groups, including descendants left behind after their group leader exits, rather than leaving background processes running.
+- Markdown handles continued and nested list content, longer backtick and tilde fences, and escaped brackets in link labels more consistently. Web prose and lists detect their text direction independently while code remains left-to-right.
+- Web session search includes saved session names and ignores stale search responses, preventing older results from replacing the current query.
 
 ## [0.3.4] - 2026-11-22
 
