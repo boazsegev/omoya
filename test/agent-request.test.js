@@ -76,13 +76,12 @@ describe("Agent.request", () => {
     expect(env.agents().filter((candidate) => !candidate.parent)).toEqual([agent]);
   });
 
-  test("workers read false for delegate/request, ignore writes, and fall back to ask once detached", async () => {
+  test("workers start denied for delegate/request, ignore request writes, and fall back to ask once their parent closes", async () => {
     const { agent } = await caller({ request: true, delegate: true });
     const child = await agent.childCreate({ name: "w", can: { request: true, delegate: true } });
     expect(child.can.request).toBe(false);
     expect(child.can.delegate).toBe(false);
     child.can.request = true;
-    child.can.delegate = true;
     await expect(child.request({ to: "new:x@this", prompt: "hi" })).rejects.toThrow(/workers cannot/);
     await agent.close();
     expect(child.can.request).toBeUndefined();

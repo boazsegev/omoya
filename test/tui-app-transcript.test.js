@@ -264,8 +264,8 @@ describe("transcript.js: context blocks -> GTUI feed items", () => {
   test("tool cards: errors, durations, pending calls in a running turn, and interrupted calls", () => {
     const call = (id, extra = {}) => ({ type: "toolcall", label: "bash", text: `{"command":"run ${id}"}`, group: `call:${id}`, section: "Call", ordinal: 0, category: "tool", callId: id, ...extra });
     const header = (item) => layoutView(item.node, { width: 60, height: 10 }).snapshot.lines[0].trim();
-    const failed = transcriptItems([call("a", { duration: 4200 }), { type: "toolerror", label: "bash", text: "boom", group: "call:a", section: "Result", ordinal: 0, category: "tool" }]);
-    expect(header(failed[0])).toBe("✕ bash  run a · 4.2s");
+    const failed = transcriptItems([call("a", { timing: { duration: 4200 } }), { type: "toolerror", label: "bash", text: "boom", group: "call:a", section: "Result", ordinal: 0, category: "tool" }]);
+    expect(header(failed[0])).toBe("✕ bash · ran 4.2s  run a");
     const projector = createTranscriptProjector();
     const blocks = [call("old"), { type: "text", text: "later", group: "message:1", section: "Message", ordinal: 0 }, call("new")];
     const [old, , fresh] = projector.project(blocks, 0, { running: true });
@@ -274,6 +274,22 @@ describe("transcript.js: context blocks -> GTUI feed items", () => {
     expect(header(fresh)).toBe("◌ bash  run new"); // the running batch stays live until its result lands
     expect(fresh.done).toBe(false);
     expect(projector.project(blocks, 0, { running: false })[2].done).toBe(true);
+  });
+
+  test("tool cards name each state with its call time, then the wait and run time", () => {
+    const called = new Date(2026, 0, 2, 14, 3, 22).getTime();
+    const projector = createTranscriptProjector();
+    const header = (timing, { open = false, result = false } = {}) => {
+      const call = { type: "toolcall", label: "bash", text: '{"command":"ls"}', group: "call:a", section: "Call", ordinal: 0, category: "tool", callId: "a", open, timing };
+      const blocks = result ? [call, { type: "toolresult", label: "bash", text: "ok", group: "call:a", section: "Result", ordinal: 0, category: "tool" }] : [call];
+      const [item] = projector.project(blocks, 0, { running: true });
+      return [layoutView(item.node, { width: 60, height: 10 }).snapshot.lines[0].trim(), item.done];
+    };
+    expect(header({ called }, { open: true })).toEqual(["… bash · 14:03:22 · writing call  ls", false]);
+    expect(header({ called, queued: called + 100 }, { open: true })).toEqual(["○ bash · 14:03:22 · queued  ls", false]);
+    expect(header({ called, queued: called + 100 })).toEqual(["○ bash · 14:03:22 · queued  ls", false]);
+    expect(header({ called, started: called + 8100 })).toEqual(["◌ bash · 14:03:22 · waited 8.1s · running  ls", false]);
+    expect(header({ called, started: called + 8100, duration: 60 }, { result: true })).toEqual(["✓ bash · 14:03:22 · waited 8.1s · ran 60ms  ls", true]);
   });
 
   test("thinking carries a label: Thinking… while open, then how long it took", () => {

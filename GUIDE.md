@@ -219,9 +219,9 @@ Each agent has a working folder, which defaults to the environment's `cwd`. **Th
 - `write` and `edit` only write inside the agent folder.
 - `read` can read the agent folder and the environment's project tree, including `../` paths to project siblings.
 - `read` rejects symbolic links.
-- `bash` refuses `cd`, `ln`, and visible paths outside both trees.
+- `bash` refuses `cd`, `ln`, and visible paths outside both trees. Its optional `target` saves stdout to a file inside the agent folder; stderr and any exit code are still returned.
 
-Embedded independent agents can have a folder outside the environment tree. Child agents inherit their parent's write root or a narrower one. `worker-create` cannot widen it.
+Embedded independent agents can have a folder outside the environment tree. A child created by a parent gets the parent's write root or a narrower one; `worker-create` cannot widen it. An agent that is [moved under a parent](#move-agents-into-families) keeps its own folder.
 
 #### The OS sandbox
 
@@ -441,7 +441,7 @@ There are two independent triggers. Whichever enabled limit is reached first sta
 
 `autocompactMax` accepts a nonnegative safe integer, not a percentage. `0` turns off only this trigger.
 
-To turn off *all* automatic compaction, set both keys to `0`. The Web settings panel and TUI Auto-compaction menu offer an on/off switch and preset limits for both triggers. Turning it back on restores the defaults (40% and 200,000 tokens); custom values can be selected afterward. These controls edit the project's global context policy; endpoint/model overrides still take precedence. Changes apply to new Agents or after model selection.
+To turn off *all* automatic compaction, set both keys to `0`. Web Settings › Context and the TUI Auto-compaction menu offer an on/off switch and preset limits for both triggers. Turning it back on restores the defaults (40% and 200,000 tokens); custom values can be selected afterward. These controls edit the settings file that already holds the value, or your user settings when none does; endpoint/model overrides still take precedence. Changes apply to new Agents or after model selection.
 
 #### What happens after compaction
 
@@ -453,7 +453,9 @@ The runaway guard stops a run that uses too much of the context window. Compacti
 - `context.cap`: overall limit, default 90%
 - `context.turn`: per-turn limit, default 40%
 
-Both guard limits need a known model window.
+Both guard limits need a known model window. Web Settings › Context edits them.
+
+`agent.policy` reads the limits an Agent runs by, after endpoint and model overrides: `context`, `retry`, and `tools`, with durations in milliseconds.
 
 ### Properties and permissions
 
@@ -476,12 +478,13 @@ Permissions live in `agent.can`:
 | Key | Behavior |
 |---|---|
 | `read` | Always true. |
-| `write` | Reflects sandbox and parent restrictions. |
-| `delegate` | Controls creating child agents. |
+| `write` | Reflects sandbox restrictions and, for parent-created workers, the parent's write denial. |
+| `delegate` | Controls creating child agents. Messaging and closing existing children is always allowed. |
 | `request` | Controls sending requests to other root agents, not reading project resources. |
-| `interact` | Defaults to true. Always false for children. Can be turned off explicitly. |
+| `interact` | Defaults to true. Always false for parent-created workers. Can be turned off explicitly. |
 
-- For workers, `delegate` and `request` read false and ignore writes. They return to their defaults once the worker is detached from a closed parent.
+- For workers (`agent.worker`: children created by their parent), `delegate` starts denied, and only the user or the host can allow it. `request` reads false and ignores writes. Both return to their defaults once the worker is detached from a closed parent.
+- Moving an agent between parents, or making it independent, does not change its permissions.
 - Questions and `ask` actions need `interact`. When it is denied, they return only `tool unavailable`.
 - Tools may define more keys.
 - Only boolean values grant or deny. Any other value makes Omoya ask the user.
@@ -585,6 +588,63 @@ Press **Ctrl-X** for the action menu. Live agents and endpoints appear directly 
 
 Project and agent navigation covers the current process, not a separately running Web server. Rare settings and custom key bindings remain editable in settings files. Inline and alternate-screen modes use the same controls.
 
+## Move agents into families
+
+You can place a live agent under another one, move it to a different parent, or make it independent. Its children move with it, and trees can be as deep as you like. A family can mix agents from different projects.
+
+- **Browser:** drag an agent in the sidebar onto its new parent. To make it independent, drop it on the **Agents** heading or its project's heading. **Settings › Agent › Parent** and the **Move agent under…** command do the same without dragging.
+- **Terminal:** press **Ctrl-X** and choose **Agent settings › Parent…**.
+
+What a move changes:
+
+- The parent receives every completed reply of its child, and can message or close it, like any worker. To talk to an agent without its parent hearing the replies, make it independent first.
+- The agent keeps its project, folder, conversation, and permissions.
+- You can move an agent while it works. Its reply goes to the parent it has when it finishes, not to the one that asked. If it has none by then, the reply stays in its own conversation.
+
+Some limits apply:
+
+- An agent cannot go under itself or its own descendants, or beside a sibling with the same name.
+- Linking agents of different projects asks for confirmation, because replies then cross projects.
+- Families last while Omoya runs. After a restart, saved sessions reopen as independent agents. Starting or resuming another session in an agent also takes it out of its family.
+
+Agents have no tool for this. Library hosts use `parent.childAdd(agent)` and `parent.childRemove(agent)`, and can listen for `Agent.EVENT.PARENT_CHANGED` (`{ parent, previous }`).
+
+## Let an agent work in another project
+
+Two ways to use an agent outside its own project:
+
+| | Fork a copy | Change its folder |
+|---|---|---|
+| Best for | Applying what it learned to another project | A short job elsewhere that needs its own project at hand |
+| Agent | A new copy; the original stays | The same agent |
+| Writes to | The other project | The other project only |
+| Instructions, settings, tools, session | The other project's | Its own project's |
+| After a restart | Still in the other project | Still works in the other project |
+
+### Change an agent's folder
+
+In the browser's all-projects or group view, drag a project's heading onto the agent, or use **Settings › Agent › Works in**. The sidebar then shows "works in" and the project's name. Drag its own project onto it, or choose that in Settings, to return it.
+
+- The agent can still read its own project, but cannot write there until it returns.
+- Nothing is added to the conversation. Tell the agent about the new folder, or ask it to follow that folder's `AGENTS.md`, if you want it to.
+- You can change the folder at any time. A tool call already running finishes in the old folder; later ones use the new folder.
+- Workers keep the folder they have, and you can change each one's folder too. New workers start in the agent's current folder, or in a `subfolder` of it.
+- The choice is saved with the session. Reopening the session restores it while the other project is open or in your saved projects; otherwise the agent starts in its own project.
+
+Library hosts set `agent.folder` to a path, or to `undefined` to return.
+
+### Fork an agent into another project
+
+To use what an agent learned in one project in another, fork a copy of it there. In the browser's all-projects or group view, drag the agent onto the other project's heading, under **Agents** or **Sessions**, and confirm. The view switches to the copy, which waits for your message.
+
+- The copy is a new independent agent. It works in the other project's folder, and its session belongs to that project. The original is unchanged.
+- It keeps the whole conversation, loaded skills, permissions, and thinking level. It keeps the model if that project has it; otherwise it uses that project's last model.
+- The other project's instructions replace the original ones. Nothing else is added, so earlier paths and files in the conversation still refer to the first project.
+- Children, background processes, and request contacts are not copied.
+- Stop a working agent before forking it.
+
+Dropping on an agent instead of a heading [moves the original](#move-agents-into-families) under that agent. Library hosts use `agent.fork({ env })` with the other project's open Env.
+
 ## The browser app
 
 The browser app runs the terminal agent's engine in your browser. It is not a separate chat service. Start it with `om --serve --port 9900` and open the local URL it prints.
@@ -605,7 +665,7 @@ One server can serve several projects. The root URL lists their agents and saved
 - Add an existing folder from the project menu.
 - In Settings › Projects, pin a project to serve it on the next start, or stop serving one. These actions work only from local connections.
 - The app remembers recent models for each pinned project, so you can return to the work you left there.
-- Local clients can edit the description in an existing pin record. This does not replace the record's model or group data.
+- Local clients can edit a project's description in Settings › Projects. It saves as you type, and describing an unpinned project pins it. This does not replace the record's model or group data.
 
 ### Requests between projects
 
@@ -648,6 +708,26 @@ Both `env.settings.projects` and `Agent.Env.settings.projects` write global pins
 
 A project's name is the shortest unique suffix of its folder path. Agents never see folder paths.
 
+### The Settings menu
+
+Settings opens on tabs: Agent & session, Appearance, Context, Tools, Models, MCP, Projects, and App. The command palette lists each tab and finds it by the settings it holds.
+
+| Tab | Saved settings it edits |
+|---|---|
+| Appearance | `web.collapse.thinking`, `web.collapse.tools`, `web.autocomplete` |
+| Context | `context.autocompact`, `context.autocompactMax`, `context.turn`, `context.cap` |
+| Tools | `tools.timeout`, `tools.timeoutLimit`, `tools.concurrency`, `web.limit.calls`, `web.limit.windowMs` |
+| Models | `maxActive`, `retry.attempts`, `retry.base`, `retry.max`; per endpoint: enabled, `maxActive`, request `timeout` |
+| MCP | `mcp`: add or remove a server (local connections only) |
+
+- A change is saved where the value is already stored: this project's settings or your user settings. A new value goes to your user settings and applies to all your projects.
+- Each stored value is marked **Set by this project**, **Personal setting**, or **This run only** (given at startup, never saved). **Reset** removes it and reveals the next source or the default.
+- Running agents keep their context, retry, and tool limits until you select their model again.
+- Settings that start processes, load code, or redirect files (`env`, `extensions`, `tools.folders`, `skills`, `prompts`, `sessions`) can be edited only in the settings files. MCP servers are the exception, and only from the computer that runs the app: a server added as a local command runs there with your permissions, outside the agents' sandbox.
+- The MCP tab takes a server's name and its address or command. Set `headers`, `env`, `safe`, `timeout` and other options under `mcp` in a settings file.
+
+Embedders can find a value's source with `env.settingsScope(["context", "cap"])`. It returns `"run"`, `"project"`, `"user"`, or `undefined` for a default.
+
 ### Settings in the browser
 
 The browser always receives a complete snapshot of the effective settings. Each load or update event sends all current values, including defaults and new plugin keys. A removed key disappears; it does not survive a merge. Server-only `auth` subtrees are never sent.
@@ -658,7 +738,7 @@ Raw Env values, including named theme definitions, stay separate from agent cont
 
 ### Exit and restart
 
-The Settings panel ends with an **Exit app** button. When the app runs under the `omd` supervisor, the button reads **Restart app**, and `omd` relaunches the app in a fresh process.
+Settings › App has an **Exit app** button. When the app runs under the `omd` supervisor, the button reads **Restart app**, and `omd` relaunches the app in a fresh process.
 
 After an exit request, or a SIGINT/SIGTERM signal, the button changes to **Crash now**. The app then waits for agents to finish:
 
@@ -809,9 +889,21 @@ MCP connections belong to the Env class and are shared across environments in on
 
 Closing or refreshing an environment drops only its view of the shared connections. Connections remain pooled even after the last environment closes. Static `Env.close()` shuts down the pool and releases global settings, but does not close project environments. Await it before stopping any host that serves those connections. Playwright launch arguments, including explicit profile paths, are passed through unchanged; shared browser connections use the configured profile.
 
+#### Adding MCP servers
+
+Add servers under `mcp` in your user settings file, in the browser app's Settings › MCP tab, or from code:
+
+```js
+env.mcpAdd("docs", { url: "https://example.com/mcp", oauth: {} });
+env.mcpRemove("docs");
+await env.settingsFlush();
+```
+
+Both change the user settings, so they apply to all your projects. This environment's tools follow at once; other open environments follow at their next `tool-refresh` or restart. Removing a server keeps its sign-in tokens, and an open connection stays in the pool until the process ends.
+
 #### MCP sign-in
 
-HTTP MCP sign-in is a manual step. Configure the server under `mcp`, then run `om --mcp-login <name>`. You can also use `/mcp-login <name>` in the terminal app or the browser app's login panel.
+HTTP MCP sign-in is a manual step. Configure the server with `oauth`, then run `om --mcp-login <name>`. You can also use `/mcp-login <name>` in the terminal app or **Sign in** in the browser app's Settings › MCP tab.
 
 - If authorization fails, the `mcp` tool reports how to sign in. It never opens a browser.
 - MCP tokens live only in user-scope auth files, apart from settings and project files.

@@ -37,8 +37,10 @@ test("protocol validates client packets and rejects malformed input", () => {
   expect(parseClientMessage(JSON.stringify({ type: "chat.unqueue" }))).toEqual({ type: "chat.unqueue" });
   expect(parseClientMessage(JSON.stringify({ type: "agent.can.write", on: true })).on).toBe(true);
   expect(parseClientMessage(JSON.stringify({ type: "context.save", on: true }))).toEqual({ type: "context.save", on: true });
-  expect(parseClientMessage(JSON.stringify({ type: "settings.autocompact", change: { autocompact: 0, autocompactMax: 0 } }))).toEqual({ type: "settings.autocompact", change: { autocompact: 0, autocompactMax: 0 } });
-  for (const change of [{ autocompact: -1 }, { autocompact: 1 }, { autocompactMax: -1 }, { autocompactMax: 1.5 }, { cap: 0.9 }, {}]) expect(() => parseClientMessage(JSON.stringify({ type: "settings.autocompact", change }))).toThrow();
+  expect(parseClientMessage(JSON.stringify({ type: "settings.set", id: 3, change: { "context.cap": null } }))).toEqual({ type: "settings.set", id: 3, change: { "context.cap": null } });
+  for (const change of [undefined, null, [], {}, "x"]) expect(() => parseClientMessage(JSON.stringify({ type: "settings.set", id: 3, change }))).toThrow();
+  expect(parseClientMessage(JSON.stringify({ type: "endpoint.policy", id: 1, selector: "p", change: { timeout: null } })).change).toEqual({ timeout: null });
+  expect(() => parseClientMessage(JSON.stringify({ type: "endpoint.policy", id: 1, selector: "p", change: { timeout: "2m" } }))).toThrow(/timeout/);
   expect(parseClientMessage(JSON.stringify({ type: "question.answer", requestId: "q1", answers: null })).answers).toBeNull();
   expect(parseClientMessage(JSON.stringify({ type: "session.fork", id: "branch" }))).toEqual({ type: "session.fork", id: "branch" });
   expect(parseClientMessage(JSON.stringify({ type: "session.fork", through: 2 }))).toEqual({ type: "session.fork", through: 2 });
@@ -373,7 +375,8 @@ test("projects are pinned to projects.json, served at the next start, and remove
     await Env.settingsFlush();
     expect(projectsFile()[path].groups).toBeUndefined();
     expect(projectsFile()[path].models).toBeDefined();
-    root.send(JSON.stringify({ type: "project.description", path, description: "  Pinned research  " }));
+    root.send(JSON.stringify({ type: "project.description", path, description: "  Pinned research  ", id: 7 }));
+    expect((await waitFor(first, (m) => m.type === "settings.result" && m.id === 7)).error).toBeUndefined();
     await waitFor(first, (m) => m.type === "projects" && m.projects.find((p) => p.path === path)?.description === "Pinned research");
     await Env.settingsFlush();
     expect(projectsFile()[path].description).toBe("Pinned research");
@@ -1809,15 +1812,15 @@ test("endpoint policies (disabled, endpoint/model maxActive) are listed and set 
     socket.send(JSON.stringify({ type: "endpoint.login", scope: "package", name: "budget", provider: "wire", url: "https://budget.test/v1", token: "t" }));
     expect(await until(() => policy("budget") !== undefined)).toBe(true);
     expect(policy("budget")).toMatchObject({ disabled: false, models: [{ id: "model-1" }] });
-    socket.send(JSON.stringify({ type: "endpoint.policy", selector: "budget/model-1", change: { maxActive: 2 } }));
+    socket.send(JSON.stringify({ type: "endpoint.policy", id: 1, selector: "budget/model-1", change: { maxActive: 2 } }));
     expect(await until(() => policy("budget")?.models[0].maxActive === 2)).toBe(true);
-    socket.send(JSON.stringify({ type: "endpoint.policy", selector: "budget/model-1", change: { maxActive: null } }));
+    socket.send(JSON.stringify({ type: "endpoint.policy", id: 1, selector: "budget/model-1", change: { maxActive: null } }));
     expect(await until(() => policy("budget")?.models[0].maxActive === undefined)).toBe(true);
-    socket.send(JSON.stringify({ type: "endpoint.policy", selector: "budget", change: { disabled: true } }));
+    socket.send(JSON.stringify({ type: "endpoint.policy", id: 1, selector: "budget", change: { disabled: true } }));
     expect(await until(() => policy("budget")?.disabled === true)).toBe(true);
     expect(received.findLast((m) => m.type === "endpoints").endpoints.map((entry) => entry.name)).not.toContain("budget");
     expect(() => env.connection("budget/model-1")).toThrow(/disabled/);
-    socket.send(JSON.stringify({ type: "endpoint.policy", selector: "budget", change: { maxActive: -1 } }));
+    socket.send(JSON.stringify({ type: "endpoint.policy", id: 1, selector: "budget", change: { maxActive: -1 } }));
     expect(await until(() => received.some((m) => m.type === "error"))).toBe(true);
     socket.close();
   } finally { await web.stop(); }

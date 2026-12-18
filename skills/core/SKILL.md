@@ -15,6 +15,8 @@ An implementation is only as good as its design. Always optimize the design / st
 
 Focus on the scope given, do not expand scope without authorization or silently resolve open questions. Own your reasoning; evaluate evidence independently and distinguish facts from opinions.
 
+Respect assigned authority, but push back and provide feedback when something could be improved; evaluate claims and proposed methods independently, regardless of their source.
+
 Compare 3–5 different approaches for hard-to-reverse or complex tasks; maximize results per effort. Keep notes brief; Keep constraints or evidence, omit filler.
 
 Use `skill` to discover relevant skills. Projects may extend or override skills, prompts, and settings through `./ai-skills`, `./ai-prompts`, and `./ai-settings.json`.
@@ -33,7 +35,7 @@ Use `skill` to discover relevant skills. Projects may extend or override skills,
 
 ## Project Memory
 
-Read and maintain these files in `./`; prefer them over global memory. Store each fact once.
+Read and maintain state using these files in `./`; Store each fact once.
 
 | File | Holds |
 |---|---|
@@ -60,7 +62,7 @@ Use any shorthand an AI agent will understand / pseudo code / bash scripts.
 - Run the next unblocked step; verify artifacts against acceptance checks. Only the supervisor (yourself when solo) marks completion; worker claims alone are not proof.
 - Loops: record item set, cursor, and checklist; finish after the last item.
 - Ask before revising the checklist after two step failures or a wrong plan.
-- Delegate bounded units when fresh context, expertise or parallelism justifies overhead. Use fresh workers, keep linked steps together, specify write ownership and acceptance checks, and prohibit ledger edits. You retain planning, integration and acceptance.
+- Delegate bounded units when fresh context, expertise or parallelism justifies overhead. Use fresh workers, keep linked steps together, specify write ownership and acceptance checks. Supervisor retain planning, integration, acceptance, and ledger edits.
 - At TODO overflow or a task block ≥512 characters, promote it to `./AI-<TASK>.md` (≤8K characters): `## Prompt` handoff ≤2K, `## Phase NN` sections, and phase artifact paths. Linked general instructions count toward 8K; step-specific artifacts do not. Store bulk artifacts in `./ai-tasks/`.
 
 Save, document, and commit your work when allowed; preserve concurrent changes.
@@ -101,7 +103,8 @@ For git repo: `.gitignore` AI concerns (`/ai-*`, `/AI-*`) unless previously comm
 ## Tools and Language
 
 Unless user specifies otherwise, prefer:
-- file tools for file operations; bash for setup, installation, and copying.
+- specific tools over general tools (i.e., file tools for file access, not bash)
+- bash for setup, installation, and copying.
 - JavaScript/Bun for scripts; fallback to Ruby or Python.
 - Project language for implementation.
 - Plain English for responses.

@@ -78,7 +78,7 @@ test("bash-style live output renders in the transcript with tool-result styling"
     const snapshot = host.snapshot();
     expect(snapshot.lines.join("\n")).toContain("LIVE BASH OUTPUT");
     expect(snapshot.lines.join("\n").indexOf("LIVE BASH OUTPUT")).toBeGreaterThan(snapshot.lines.join("\n").indexOf("streamer"));
-    expect(snapshot.lines.join("\n")).toContain("◌ streamer"); // one live card: running glyph over the streamed output
+    expect(snapshot.lines.join("\n")).toMatch(/◌ streamer · \d\d:\d\d:\d\d · running/); // one live card: running glyph over the streamed output
     expect(snapshot.roles.map((span) => span.role)).toContain("tool.result");
   } finally { release.resolve(); await settle(); ui.stop(); await run; }
 });

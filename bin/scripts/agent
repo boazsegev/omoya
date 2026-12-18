@@ -27,6 +27,7 @@
 
 import { basename } from "node:path";
 import Agent from "../../lib/agent.js";
+import { errorsCatchAll } from "../../lib/unprotected.js";
 import { App } from "../../lib/app.js";
 const { CLI } = App;
 const { Env, IO, NAMES } = Agent;
@@ -248,7 +249,7 @@ async function main() {
   const disarm = armCancelSignals({
     onCancel: (signal) => {
       log(`${signal} received; cancelling`);
-      agent.cancel();
+      agent.cancel().catch((error) => log(`cancellation failed: ${error?.message ?? error}`));
     },
   });
 
@@ -264,6 +265,7 @@ async function main() {
   process.exitCode = exitCodeFor(terminal);
 }
 
+errorsCatchAll();
 main().catch((err) => {
   console.error(`${NAME}: ${err?.message ?? err}`);
   process.exit(EXIT.usage);

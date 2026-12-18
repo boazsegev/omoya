@@ -4,26 +4,85 @@ import { join } from "node:path";
 import { Env } from "../lib/env.js";
 import { listEndpointModels } from "../lib/app/shared/catalog.js";
 import OpenAIProvider from "../providers/openai.js";
+import AnthropicProvider from "../providers/anthropic.js";
 import { detect, providerAdd, refresh, settingsOf } from "./env-internals.js";
 
 const dirs = [];
+const envs = [];
 const originalFetch = globalThis.fetch;
 afterEach(async () => {
-  const results = await Promise.allSettled(Object.values(Env.envs).filter((env) => dirs.includes(env.folder)).map((env) => env.close()));
+  const results = await Promise.allSettled(envs.splice(0).map((env) => env.close()));
   globalThis.fetch = originalFetch;
   while (dirs.length) rmSync(dirs.pop(), { recursive: true, force: true });
   const errors = results.filter((result) => result.status === "rejected").map((result) => result.reason);
   if (errors.length) throw errors.length === 1 ? errors[0] : new AggregateError(errors, "Model Envs failed to close");
 });
 
+async function open(...args) {
+  const env = await Env.open(...args);
+  envs.push(env);
+  return env;
+}
+
 async function openaiEnv() {
   const dir = mkdtempSync("./ai-tmp/model-discovery-");
   dirs.push(dir);
-  const env = await Env.open(dir, { dir, settingsDir: dir, providers: { openai: OpenAIProvider }, settings: {
+  const env = await open(dir, { dir, settingsDir: dir, providers: { openai: OpenAIProvider }, settings: {
     providers: { openai: { provider: "openai", url: "https://api.openai.com/v1" } },
   }, init: { providers: false, tools: false, detect: false, models: false } });
   return env;
 }
+
+describe("environment-detected Anthropic model list", () => {
+  const live = () => Response.json({ data: [{ id: "claude-opus-9", display_name: "Claude Opus 9" }] });
+  async function anthropicEnv() {
+    const dir = mkdtempSync("./ai-tmp/model-discovery-");
+    dirs.push(dir);
+    const previous = process.env.ANTHROPIC_API_KEY;
+    process.env.ANTHROPIC_API_KEY = "sk-ant-test";
+    try {
+      const env = await open(dir, { dir, settingsDir: dir, providers: { anthropic: AnthropicProvider }, settings: {},
+        init: { providers: false, tools: false, detect: false, models: false } });
+      await detect(env);
+      return env;
+    } finally {
+      if (previous === undefined) delete process.env.ANTHROPIC_API_KEY;
+      else process.env.ANTHROPIC_API_KEY = previous;
+    }
+  }
+
+  test("re-detection keeps the live list instead of restoring the built-in one", async () => {
+    const env = await anthropicEnv();
+    globalThis.fetch = async () => live();
+    await refresh(env);
+    await detect(env);
+    expect([...env.models().keys()]).toEqual(["anthropic/claude-opus-9"]);
+  });
+
+  test("a failed list reports its reason, keeps the fallback, and recovers by retrying", async () => {
+    const env = await anthropicEnv();
+    let calls = 0;
+    // Other suites' Envs share the global fetch: count this endpoint's requests only.
+    globalThis.fetch = async (_url, { headers } = {}) => {
+      if (headers?.["x-api-key"] !== "sk-ant-test") throw new Error("offline");
+      return ++calls === 1 ? Response.json({ error: { message: "overloaded" } }, { status: 529 }) : live();
+    };
+    await refresh(env);
+    const [entry] = listEndpointModels(env);
+    expect(entry.models).toContain("claude-opus-5");
+    expect(entry.listError).toMatch(/HTTP 529.*overloaded/);
+    await new Promise((resolve) => setTimeout(resolve, 1150));
+    expect(calls).toBe(2);
+    expect(listEndpointModels(env)).toEqual([{ name: "anthropic", models: ["claude-opus-9"] }]);
+  });
+
+  test("a timed-out list reports the timeout", async () => {
+    const env = await anthropicEnv();
+    globalThis.fetch = () => new Promise(() => {});
+    await refresh(env, { timeout: 15 });
+    expect(listEndpointModels(env)[0].listError).toBe("no answer within 15ms");
+  });
+});
 
 describe("OpenAI model discovery after startup", () => {
   test("a transient startup timeout does not permanently leave the live endpoint model-less", async () => {
@@ -104,7 +163,7 @@ describe("OpenAI model discovery after startup", () => {
   test("late discovery refreshes an environment-detected endpoint in memory only", async () => {
     const dir = mkdtempSync("./ai-tmp/model-discovery-");
     dirs.push(dir);
-    const env = await Env.open(dir, { dir, settingsDir: dir });
+    const env = await open(dir, { dir, settingsDir: dir });
     let calls = 0;
     class Wire {
       static provider = {};

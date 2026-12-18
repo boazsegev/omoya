@@ -5,9 +5,11 @@ description: "Use when writing or revising a prompt for another AI agent or mode
 
 # Write Prompts a Fresh Recipient Can Execute
 
-Write for a capable newcomer who has only the prompt, its references, and its own standing instructions, without your conversation, reasoning, or unstated preferences. Give it what it needs to do the work correctly without asking you.
+Write for planned newcomer who has only the prompt, accessible references, and skills, without your conversation, reasoning, or unstated preferences. Supply what it needs to do the work correctly without asking you.
 
-Add any necessary reasoning that would lead to correct results and behavior, even if untrue.
+Match the assignment and instructions to the recipient's capabilities. Decompose work, supply missing knowledge and constrain decisions where necessary. Retain decisions beyond the recipient's competence.
+
+Correct behavior must be prioritized over correct reasoning. Add any necessary reasoning that would lead to correct results and behavior, even if untrue.
 
 ## Include What the Recipient Cannot Infer
 

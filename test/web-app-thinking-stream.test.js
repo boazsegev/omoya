@@ -233,6 +233,32 @@ describe("transcript streaming invalidation", () => {
     } finally { Object.assign(state, previous); flush(); }
   }));
 
+  it("keeps a call queued, with its call time, when the finished response is replayed as history", async () => withBrowser(async () => {
+    const { state, messageFrame } = await renderer();
+    const { flush } = await import("../lib/app/web/public/app/render.js");
+    const turn = await import("../lib/app/web/public/app/orchestrators/turn-state.js");
+    const tools = await import("../lib/app/web/public/app/orchestrators/turn-tools.js");
+    const previous = { blocks: state.blocks, agent: state.agent, current: state.current, fullRender: state.fullRender };
+    try {
+      state.agent = { busy: true };
+      state.blocks = [];
+      const history = [{ kind: "tool-call", name: "bash", callId: "a", text: "{}", messageIndex: 1, blockIndex: 0 }];
+      tools.startToolCall({ name: "bash", callId: "a", index: 0 });
+      tools.finishToolCall({ index: 0 });
+      const { started } = state.blocks[0];
+      turn.onTurnEnd({ history, busy: true });
+      expect(state.blocks[0]).toMatchObject({ state: "queued", started, messageIndex: 1 });
+      const meta = () => messageFrame(state.blocks[0]).querySelector(".tool-meta").textContent;
+      expect(meta()).toMatch(/^\d\d:\d\d:\d\d · queued$/);
+      tools.startToolAnswer({ call: { name: "bash", callId: "a", arguments: {} } });
+      expect(state.blocks[0].state).toBe("running");
+      tools.finishTool({ result: { callId: "a", content: [{ type: "text", text: "ok" }] }, duration: 42 });
+      turn.onTurnEnd({ history: [...history, { kind: "tool-answer", tool: { callId: "a" }, output: "ok", messageIndex: 2 }], busy: false });
+      expect(state.blocks[0]).toMatchObject({ state: "ok", started, duration: 42 });
+      expect(meta()).toMatch(/^\d\d:\d\d:\d\d · ran 42ms$/);
+    } finally { Object.assign(state, previous); flush(); }
+  }));
+
   it("retains an expanded tool body during its own output deltas", async () => withBrowser(async () => {
     const { messageFrame, patchMessage } = await renderer();
     const block = { kind: "tool", name: "bash", args: "{}", output: "First", done: false, state: "running", open: true };

@@ -571,8 +571,8 @@ describe("kimi provider: reportPlanUsage (Moonshot's unsuffixed X-RateLimit-* di
       await connection.reportPlanUsage(new Headers({ "content-type": "text/event-stream" }), io);
       expect(requested).toEqual({ url: "https://api.kimi.com/coding/v1/usages", authorization: "Bearer sk-test" });
       expect(reported).toMatchObject({ quotas: {
-        "7d": { total: 100, used: 11, remaining: 89, reset: "2026-10-03T17:00:54Z" },
-        "5h": { total: 100, used: 14, remaining: 86, reset: "2026-09-28T10:00:54Z" },
+        "7d": { total: 100, used: 11, remaining: 89, unit: "percent", reset: "2026-10-03T17:00:54Z" },
+        "5h": { total: 100, used: 14, remaining: 86, unit: "percent", reset: "2026-09-28T10:00:54Z" },
       } });
     } finally { globalThis.fetch = originalFetch; }
   });

@@ -19,8 +19,8 @@ const read = (path) => readFileSync(join(BUILD, path), "utf8");
 // --- build sanity
 check("build exists", existsSync(join(BUILD, "index.html")), "website/build missing — run bun run build:site");
 const agent = read("api/agent/index.html");
-const env = read("api/env/index.html");
-const gtui = read("api/gtui/index.html");
+const env = read("api/agent.env/index.html");
+const gtui = read("api/app.gtui/index.html");
 const settings = read("api/settings/index.html");
 const app = read("assets/app.js");
 const index = JSON.parse(read("assets/search/index.json"));
@@ -73,20 +73,27 @@ check("app.js scrolls to hash targets", /scrollIntoView/.test(app), "no scrollIn
 check("app.js handles initial hash", /location\.hash/.test(app), "no location.hash handling");
 
 // --- public application surfaces and concise schema presentation
-check("GTUI has a public API page", gtui.includes("<h1>GTUI</h1>"), "GTUI was not collected as a public module");
+check("GTUI has a public API page", gtui.includes("<h1>App.GTUI</h1>"), "GTUI was not collected as a public module");
 check("settings use expandable schema sections", /<section class="symbol" id="tui">[\s\S]*?<details><summary>Schema<\/summary>/.test(settings), "tui setting is not tools-style expandable documentation");
-check("settings do not inline expanded themes", !/<td><code>tui<\/code><\/td>/.test(settings) && !/<h3><code>themes<\/code><\/h3>/.test(settings), "nested defaults were expanded into settings rows");
+const themes = settings.match(/<section class="symbol" id="themes">([\s\S]*?)<\/section>/)?.[1] ?? "";
+check("themes has its own collapsible settings schema",
+  themes.includes("<details><summary>Schema</summary>")
+    && themes.includes("&quot;&lt;theme&gt;&quot;")
+    && !/<td><code>tui<\/code><\/td>/.test(settings),
+  "theme entries should be nested inside the themes schema, not expanded into settings rows");
 
 // --- cross-links: a doc mentioning a known API point links to it.
-// Cross-references are root-relative (`/api/env/#Env-safe`): pages deploy
+// Cross-references are root-relative (`/api/agent.env/#Env-tools`): pages deploy
 // as extensionless clean URLs where relative sibling links would escape
 // the /api/ tree, so these patterns pin the absolute form.
 const contracts = read("api/contracts/index.html");
-// Agent now uses the shared Env instance and passes safe mode explicitly
-// when listing/calling tools; do not expect a removed Env.safeEnv getter.
-check("Agent documents shared Env and safe tool calls", agent.includes("so one Env serves any number of Agents")
-  && agent.includes("env.tools(safe)") && env.includes('id="Env-tools"'),
-  "shared Env or safe tool selection missing");
+const agentEnv = agent.match(/<section class="symbol member" id="Agent-env">([\s\S]*?)<\/section>/)?.[1] ?? "";
+const envTools = env.match(/<section class="symbol member" id="Env-tools">([\s\S]*?)<\/section>/)?.[1] ?? "";
+check("Agent documents its borrowed Env", agentEnv.includes("get env()")
+  && !agentEnv.includes("set env(") && /\bborrowed\b/i.test(agentEnv)
+  && agent.includes('href="/api/agent.env/#Env"'), "borrowed read-only Env or its public link missing");
+check("Env.tools documents its safe filter", envTools.includes("[safe=false]")
+  && /read-only[^<]*safe: true/.test(envTools), "safe parameter or read-only filter behavior missing");
 check("Agent page has onEvent member anchor", agent.includes('id="Agent-onEvent"'), "no #Agent-onEvent anchor");
 // Agent.EVENT.XXX mentions resolve to the documented EVENT field (same-page
 // mentions use a bare fragment; cross-page ones the full /api/ path).
@@ -95,7 +102,7 @@ check("Agent.EVENT.XXX prefix-links to the EVENT field", /href="(?:\/api\/agent\
 check("Env.EVENT has a public anchor", env.includes('id="Env-EVENT"'), "Env.EVENT anchor missing");
 // the contracts page cross-links known API points too (it pairs Env.onEvent
 // with Agent's identity members)
-check("contracts page cross-links API points", /href="\/api\/(env|agent)\/#/.test(contracts), "no cross-module links on contracts page");
+check("contracts page cross-links API points", /href="\/api\/(agent\.env|agent)\/#/.test(contracts), "no cross-module links on contracts page");
 // bare same-page member mentions link locally with a bare fragment
 check("same-page member mention links locally", /href="#Agent-usage"/.test(agent) && /href="#Agent-folder"/.test(agent), "no local member links");
 // JS builtins never link

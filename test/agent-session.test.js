@@ -612,6 +612,10 @@ describe("Context.list / latest (session folder overview)", () => {
     await foreign.close();
     const sync = Context.list({ dir: ROOT, cwd: process.cwd() });
     expect(await Context.listAsync({ dir: ROOT, cwd: process.cwd() })).toEqual(sync);
+    const limited = await Context.listAsync({ dir: ROOT, cwd: process.cwd(), limit: 1 });
+    expect(limited).toHaveLength(1);
+    expect(limited.total).toBe(sync.length);
+    expect(Object.keys(limited)).not.toContain("total");
     expect(await Context.listAsync({ dir: `${ROOT}/nope` })).toEqual([]);
   });
 

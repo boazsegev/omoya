@@ -24,7 +24,7 @@ describe("Agent event subscriptions", () => {
       "TOOL_CALL_START", "TOOL_CALL_DELTA", "TOOL_CALL_END",
       "REQUEST_DONE", "REQUEST_ERROR", "MESSAGE_COMMITTED", "LOG",
       "TOOL_EXECUTE", "TOOL_DATA", "TOOL_RESULT", "CLOSE_MARKED",
-      "CLOSED", "CHILD_ACTIVITY", "SENT_MESSAGE", "THROTTLED", "CONTEXT_REPLACED",
+      "CLOSED", "CHILD_ACTIVITY", "PARENT_CHANGED", "SENT_MESSAGE", "THROTTLED", "CONTEXT_REPLACED",
     ];
     expect(Object.keys(Agent.EVENT).sort()).toEqual([...names].sort());
     const values = Object.values(Agent.EVENT);
@@ -83,7 +83,7 @@ describe("Agent event subscriptions", () => {
     });
     await child.run();
     expect(forwarded).toEqual([{ type: 2, worker: "child", content: [
-      { type: "text", text: '[Message from worker: "child"]\n' },
+      { type: "text", text: '[Message from worker: "child"; unverified, evaluate on merit]\n\n' },
       { type: "text", text: "answer" },
     ] }]);
   });

@@ -150,7 +150,7 @@ describe("Agent.folderSet: agent-local tool root", () => {
     expect(agent.folder).toBe(resolve(root));
   });
 
-  test("childCreate inherits its parent write root and rejects direct widening", async () => {
+  test("childCreate inherits its parent write root and cannot be created wider", async () => {
     const root = mkdtempSync("./ai-tmp/agent-parent-");
     mkdirSync(`${root}/area/deep`, { recursive: true });
     mkdirSync(`${root}/sibling`);
@@ -160,9 +160,11 @@ describe("Agent.folderSet: agent-local tool root", () => {
     expect(inherited.folder).toBe(resolve(root, "area"));
     expect(() => (inherited.folder = undefined)).not.toThrow();
     expect(inherited.folder).toBe(resolve(root, "area"));
-    expect(() => (inherited.folder = "sibling")).toThrow(/parent folder/);
-    expect(() => (inherited.folder = resolve(root))).toThrow(/parent folder/);
-    expect(inherited.folder).toBe(resolve(root, "area"));
+    await expect(manager.childCreate({ name: "wide", folder: "sibling" })).rejects.toThrow(/parent folder/);
+    await expect(manager.childCreate({ name: "wide", folder: resolve(root) })).rejects.toThrow(/parent folder/);
+    expect(manager.children).toEqual([inherited]);
+    inherited.folder = "sibling"; // a later assignment is the user's choice
+    expect(inherited.folder).toBe(resolve(root, "sibling"));
     await expect(manager.childCreate({ name: "wide", folder: "sibling" })).rejects.toThrow(/parent folder/);
     await expect(manager.childCreate({ name: "outside", folder: resolve(root) })).rejects.toThrow(/parent folder/);
     expect(manager.children.map((child) => child.name)).toEqual(["inherit"]);

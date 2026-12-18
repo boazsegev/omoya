@@ -111,14 +111,16 @@ describe("Agent close lifecycle", () => {
     expect(env.agents()).toEqual(expect.arrayContaining([first, second]));
   });
 
-  test("stores generic spawn permission while children always report false", async () => {
+  test("a worker's delegation stays denied until the user allows it on the live agent", async () => {
     const env = await testEnv();
     const agent = await Agent.create({ env, can: { delegate: true } });
     const child = await Agent.create({ env, parent: agent, can: { delegate: true } });
     expect(agent.can.delegate).toBe(true);
     expect(child.can.delegate).toBe(false);
     expect((child.can.delegate = false)).toBe(false);
-    expect((child.can.delegate = true)).toBe(true);
+    child.can.delegate = true;
+    expect(child.can.delegate).toBe(true);
+    child.can.delegate = undefined;
     expect(child.can.delegate).toBe(false);
     expect((agent.can.delegate = undefined)).toBeUndefined();
     agent.can.delegate = "yes";

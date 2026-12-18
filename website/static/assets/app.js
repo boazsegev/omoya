@@ -313,3 +313,45 @@ if (!("IntersectionObserver" in window) || matchMedia("(prefers-reduced-motion: 
   }, { rootMargin: "0px 0px -8% 0px" });
   for (const el of reveals) revealer.observe(el);
 }
+
+/* Type commands once the terminal is in view, not while it is below the fold. */
+const quickstart = document.querySelector("[data-quickstart]");
+if (quickstart && "IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  const replay = quickstart.querySelector(".terminal-replay");
+  replay.addEventListener("click", () => {
+    for (const animation of quickstart.getAnimations({ subtree: true })) {
+      animation.currentTime = 0;
+      animation.play();
+    }
+  });
+  const observer = new IntersectionObserver((entries) => {
+    if (!entries.some((entry) => entry.intersectionRatio >= .6)) return;
+    replay.hidden = false;
+    quickstart.dataset.motion = "playing";
+    observer.disconnect();
+  }, { threshold: .6 });
+  quickstart.dataset.motion = "waiting";
+  observer.observe(quickstart);
+}
+
+/* ------------------------------------------------ screenshot viewer */
+const screenshotViewer = document.querySelector(".screenshot-viewer");
+if (screenshotViewer?.showModal) {
+  const title = screenshotViewer.querySelector("h2");
+  const original = screenshotViewer.querySelector("a");
+  const image = screenshotViewer.querySelector("img");
+  document.querySelector(".interface-previews").addEventListener("click", (event) => {
+    const preview = event.target.closest("a[data-screenshot]");
+    if (!preview || event.defaultPrevented || event.button !== 0 ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    title.textContent = `${preview.dataset.screenshot} screenshot`;
+    original.href = preview.href;
+    image.alt = preview.querySelector("img").alt;
+    image.src = preview.href;
+    screenshotViewer.showModal();
+    event.preventDefault();
+  });
+  screenshotViewer.querySelector(".screenshot-stage").addEventListener("click", (event) => {
+    if (event.target === event.currentTarget) screenshotViewer.close();
+  });
+}

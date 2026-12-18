@@ -21,7 +21,7 @@ test("Exit app closes Settings before sending the exit request, preventing an ac
   const savedMatchMedia = Object.getOwnPropertyDescriptor(globalThis, "matchMedia");
   globalThis.matchMedia = () => ({ matches: false });
   const { state } = await import("../lib/app/web/public/app/state.js");
-  const { renderSettingsBody, mount } = await import("../lib/app/web/public/app/views/panels/panels.js");
+  const { renderSettingsBody, mount } = await import("../lib/app/web/public/app/views/panels/settings.js");
   const canManageProjects = state.canManageProjects;
   const body = node("div");
   const events = [];
@@ -52,7 +52,7 @@ test("a supervised app labels the exit control Restart app, still switching to C
   const savedMatchMedia = Object.getOwnPropertyDescriptor(globalThis, "matchMedia");
   globalThis.matchMedia = () => ({ matches: false });
   const { state } = await import("../lib/app/web/public/app/state.js");
-  const { renderSettingsBody, mount } = await import("../lib/app/web/public/app/views/panels/panels.js");
+  const { renderSettingsBody, mount } = await import("../lib/app/web/public/app/views/panels/settings.js");
   const canManageProjects = state.canManageProjects;
   const restarts = state.settings.restarts;
   const exitRequested = state.settings.exitRequested;

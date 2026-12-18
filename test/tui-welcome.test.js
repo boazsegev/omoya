@@ -67,6 +67,15 @@ describe("TUI opening", () => {
     expect(opening.filter((row) => row.content.map((span) => span.text).join("").trim() === "").length).toBeGreaterThan(3);
   });
 
+  test("shows every prompt, wrapping names whole within the terminal width", () => {
+    const prompts = Array.from({ length: 20 }, (_, i) => `prompt-number-${i}`);
+    for (const width of [40, 80, 120]) {
+      const lines = screen(welcomeView({ width, model: "p/m", prompts }), width, 60);
+      const shown = lines.join(" ").split(/\s+/).filter((word) => word.startsWith("/prompt-"));
+      expect(shown).toEqual(prompts.map((name) => `/${name}`));
+    }
+  });
+
   test("sits after leading system messages and keeps input at bottom in both hosts", async () => {
     const env = await testEnv();
     const agent = await Agent.create({ env, model: "p/m", context: [] });

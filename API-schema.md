@@ -316,6 +316,7 @@ Source: `tools/bash.js`; flags: sandbox
   "background?": "boolean",
   "command": "string",
   "env?": "object",
+  "target?": "string",
   "timeout?": "integer",
 }
 ```
@@ -430,7 +431,7 @@ Source: `tools/file.js`; flags: trusted
 }
 ```
 
-Create or overwrite a whole text file, creating missing parent folders. Preserve existing encoding and BOM; new files use UTF-8. Not undoable; use file-edit for targeted changes.
+Create or overwrite a whole text file, creating missing parent folders. Preserve existing encoding and BOM; new files use UTF-8. Not undoable; use file-edit for targeted changes. Prefer over Bash with trailing `> target`.
 
 Source: `tools/file.js`; flags: trusted
 
@@ -531,14 +532,16 @@ Source: `tools/process.js`; flags: trusted, onTimeout
 }
 ```
 
-List this Agent's background Bash processes.
+List this Agent's running background Bash processes and count finished ones.
 
 Source: `tools/process.js`; flags: safe
 
 ### `Env.toolDescription.process-list.inputSchema`
 
 ```schema
-{}
+{
+  "all?": "boolean",
+}
 ```
 
 Read buffered output from this Agent's background Bash process.
@@ -753,7 +756,9 @@ export class Agent {
   busy: { read: unknown };
   can: {read: boolean, write: boolean, delegate: *, interact: boolean, [capability: string]: *};
   cancel: () => unknown;
+  childAdd: (child: Agent) => Agent;
   childCreate: (options?: object) => Promise<Agent>;
+  childRemove: (child: Agent) => boolean;
   children: { read: unknown };
   close: () => Promise<void>;
   closeMarked: { read: unknown };
@@ -792,6 +797,7 @@ export class Agent {
   toolMessages: () => Array<{name: string, text: string}>;
   tools: { read: Promise<Map<string, object>> };
   usage: { read: {inputTokens: number, outputTokens: number, cost: number, totalTokens?: number, cacheReadTokens?: number, cacheWriteTokens?: number, cacheWrite5mTokens?: number, cacheWrite1hTokens?: number, uncachedInputTokens?: number, reasoningTokens?: number, serviceTier?: string, inferenceGeo?: string, details?: object} };
+  worker: { read: unknown };
 }
 ```
 
@@ -801,6 +807,7 @@ export class Agent {
 export class Context {
   append: (message: object, options: unknown) => object|undefined;
   at: (i: number) => object|undefined;
+  automaticName: { read: unknown };
   blockAt: (i: number, j: number) => object;
   close: () => Promise<void>;
   constructor(options?: Object);
@@ -1123,8 +1130,10 @@ export class Env {
   login: (name: string, config: unknown, options: unknown) => Promise<{name: string, endpoint: object, auth: object|undefined, scope: string|undefined, verified: *}>;
   loginPresets: () => object[];
   logout: (name: string) => {name: string, dynamic: boolean};
+  mcpAdd: (name: string, config: object) => void;
   mcpLogin: (name: string, options: unknown) => Promise<{name: string}>;
   mcpPaste: (input: string) => boolean;
+  mcpRemove: (name: string) => void;
   mcpStatus: () => Array<{name: string, state: string}>;
   models: (secret?: boolean) => Map<string, object>;
   modelsReady: { read: Promise<void> };
@@ -1143,6 +1152,7 @@ export class Env {
   static settingsFlush: () => Promise<void>;
   settingsFlush: () => Promise<void>;
   settingsSchema: () => Object} key -> {default, description;
+  settingsScope: (path: string[]) => "run"|"project"|"user"|undefined;
   skillCatalog: (options?: unknown) => string;
   skillLoad: (names: string|string[], { active?: unknown) => string|{result: string, system: string[]};
   skillSection: (skill: unknown) => string;

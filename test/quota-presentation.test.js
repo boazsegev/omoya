@@ -20,6 +20,14 @@ test("Kimi and Anthropic period rows show window length in their labels without 
   expect(text).toContain("limit reached: true");
 });
 
+test("percent quotas show consumption without an out-of-100 denominator", () => {
+  for (const used of [0, 8.03, 100]) {
+    const text = display({ quotas: { "5h": { used, total: 100, remaining: 100 - used, unit: "percent", reset: "6m0s" } } });
+    expect(text).toContain(`5h: ${used}% used · ${100 - used}% left · reset 6m0s`);
+    expect(text).not.toContain("/100");
+  }
+});
+
 test("semantic window duration, reset, unknown quota metadata and reported status all remain visible once", () => {
   const text = display({ quotas: { rolling_window: {
     used: 0, total: 30, windowSeconds: 3660, reset: "15m0s", status: "rejected",

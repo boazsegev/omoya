@@ -1,12 +1,29 @@
-/** List processes started by this Agent's background bash. Read-only. */
-export async function processList(_args = {}, context) {
+/** Accept boolean spellings; absent values mean false. */
+function allFlag(value) {
+  if (value === undefined || value === null) return false;
+  const text = String(value).trim().toLowerCase();
+  if (text === "true") return true;
+  if (text === "false") return false;
+  throw new TypeError(`all must be true or false, received ${JSON.stringify(value)}; use all: true to include finished processes`);
+}
+
+/** List this Agent's running background processes; `all` includes finished ones. Read-only. */
+export async function processList({ all } = {}, context) {
   if (!context?.background) throw new Error("process-list requires background capabilities");
+  const includeFinished = allFlag(all);
   const processes = context.background.list();
   if (processes.length === 0) return "No background processes.";
-  return [
+  const shown = includeFinished ? processes : processes.filter((entry) => entry.state === "running");
+  const lines = shown.length === 0 ? ["No running background processes."] : [
     "id | state | uptime | bytes | command",
-    ...processes.map((entry) => `${entry.id} | ${entry.state} | ${entry.uptime}ms | ${entry.bytes}B | ${JSON.stringify(entry.command)}`),
-  ].join("\n");
+    ...shown.map((entry) => `${entry.id} | ${entry.state} | ${entry.uptime}ms | ${entry.bytes}B | ${JSON.stringify(entry.command)}`),
+  ];
+  const hidden = processes.length - shown.length;
+  if (hidden > 0) {
+    const unsuccessful = processes.filter((entry) => entry.state !== "running" && entry.state !== "exited(0)").length;
+    lines.push(`${hidden} finished hidden${unsuccessful ? ` (${unsuccessful} failed or stopped)` : ""}; use all: true to show.`);
+  }
+  return lines.join("\n");
 }
 
 /** Read buffered output from one of this Agent's background processes. Read-only. */
@@ -33,8 +50,10 @@ export function toolDescription() {
   return {
     "process-list": {
       fn: processList, safe: true,
-      description: "List this Agent's background Bash processes.",
-      inputSchema: { type: "object", additionalProperties: false, properties: {} },
+      description: "List this Agent's running background Bash processes and count finished ones.",
+      inputSchema: { type: "object", additionalProperties: false, properties: {
+        all: { type: "boolean", default: false, description: "Also list finished processes with their exit state." },
+      } },
     },
     "process-output": {
       fn: processOutput, safe: true,

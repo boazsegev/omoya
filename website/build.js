@@ -11,7 +11,7 @@
  * assets verbatim. Fails on any unexpected source error
  * (no catch-and-continue).
  */
-import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { collect, contractProblems } from "../test/api-reference.js";
 import { ROOT, site } from "./site.js";
@@ -88,6 +88,8 @@ function linkProblems(pages, indexEntries) {
     // the correct expectation for every link on the site.
     const url = new URL(href, `https://omoya.invalid${from}`);
     if (url.origin !== "https://omoya.invalid") return;
+    if (!url.hash && url.pathname.startsWith("/assets/")
+      && statSync(join(BUILD, url.pathname), { throwIfNoEntry: false })?.isFile()) return;
     const target = canonicalPath(url.pathname);
     if (!ids.has(target)) {
       problems.push(`${from}: ${href} resolves to missing page ${target}`);

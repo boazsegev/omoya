@@ -3,7 +3,7 @@ import Context from "../lib/context.js";
 import { randomUUID } from "node:crypto";
 import { isAbsolute, posix, win32, relative, sep, resolve } from "node:path";
 import { realpathSync, statSync } from "node:fs";
-import { requireControl, NOTICE, send } from "./worker/common.js";
+import { requireDelegate, NOTICE, send } from "./worker/common.js";
 
 function workerSubfolder(worker) {
   const folder = worker.subfolder;
@@ -11,7 +11,7 @@ function workerSubfolder(worker) {
     (typeof folder === "string" && !folder.trim())) return undefined;
   if (typeof folder !== "string" || isAbsolute(folder) || win32.isAbsolute(folder) ||
     folder.split(/[\\/]/).some((part) => part === "..")) {
-    throw new Error(`Choose a subfolder relative to env.folder for ${worker.name} (no absolute paths or parent traversal).`);
+    throw new Error(`Choose a subfolder relative to your folder for ${worker.name} (no absolute paths or parent traversal).`);
   }
   const normalized = posix.normalize(folder.replaceAll("\\", "/"));
   return normalized === "." || normalized === "./" ? undefined : folder;
@@ -34,7 +34,7 @@ export async function worker_create(args = {}, context = {}) {
   });
   const chosen = workers.map((worker) => worker.model ?? agent.model);
   const details = workers.map((worker, i) => `${worker.name}: ${chosen[i] ?? "no model selected"}`).join("\n");
-  await requireControl(agent, context, details, prompt);
+  await requireDelegate(agent, context, details, prompt);
   for (const model of chosen) {
     const pair = agent.env.models().get(model);
     if (agent.can.delegate !== true || !(pair?.available > 0)) {
@@ -42,9 +42,8 @@ export async function worker_create(args = {}, context = {}) {
     }
   }
   // Omitted/root aliases inherit the leader's folder; explicit subfolders
-  // must be contained in both Env.folder and the leader's write root.
+  // are relative to it and must stay inside it.
   const base = realpathSync(agent.folder);
-  const project = realpathSync(agent.env.folder);
   const inside = (root, candidate) => {
     const rel = relative(root, candidate);
     return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
@@ -53,12 +52,12 @@ export async function worker_create(args = {}, context = {}) {
     if (worker.subfolder === undefined) return base;
     let folder;
     try {
-      folder = realpathSync(resolve(agent.env.folder, worker.subfolder));
+      folder = realpathSync(resolve(base, worker.subfolder));
       if (!statSync(folder).isDirectory()) throw new Error("path is not a folder");
     } catch (error) {
       throw new Error(`Agent.folder: ${error.message}`, { cause: error });
     }
-    if (!inside(project, folder) || !inside(base, folder)) throw new Error("Agent.folder: worker subfolder must stay inside the leader folder and env.folder");
+    if (!inside(base, folder)) throw new Error("Agent.folder: worker subfolder must stay inside the leader folder");
     return folder;
   });
   const created = [];
@@ -77,15 +76,16 @@ export async function worker_create(args = {}, context = {}) {
     if (failures.length) throw new AggregateError([creationError, ...failures], "Worker creation and rollback failed");
     throw creationError;
   }
-  if (starts) for (const worker of created) send(worker, prompt);
-  const state = (worker) => `${worker.name} (${worker.model}): ${starts ? "started" : "idle"}`;
+  // A worker can be closed (e.g. by the user) while its siblings are still being created.
+  const states = new Map(created.map((worker) => [worker, !starts ? "idle" : send(worker, prompt) ? "started" : "closed before it started"]));
+  const state = (worker) => `${worker.name} (${worker.model}): ${states.get(worker)}`;
   return {
     result: created.map((worker) => starts ? state(worker) : `${state(worker)}; send a task with worker-message`).join("\n"),
     // the roster and first prompt, shown to the user, never sent to the model
     display: [
       `**${created.length === 1 ? "Worker" : "Workers"} created**`,
       "",
-      ...created.map((worker) => `- \`${worker.name}\` (${worker.model}): ${starts ? "started" : "idle"}`),
+      ...created.map((worker) => `- \`${worker.name}\` (${worker.model}): ${states.get(worker)}`),
       ...(starts ? ["", "**First prompt (sent to each)**", "", prompt] : []),
     ].join("\n"),
   };

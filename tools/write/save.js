@@ -1,5 +1,5 @@
 /** Guarded atomic file saving shared by write and read.target. Not a tool: the tool scan does not recurse. */
-import { constants } from "node:fs";
+import { constants, lstatSync, openSync, unlinkSync } from "node:fs";
 import { mkdir, open, rename, unlink, lstat } from "node:fs/promises";
 import { dirname, basename, join, relative } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -35,6 +35,25 @@ export async function saveTarget(path, context) {
   checkWrite(context);
   const scope = readScope(context);
   return { resolved: await destination(path, scope), path: relativeCwdPath(path, scope), scope };
+}
+
+/**
+ * Prepare a guarded destination for a child process to write directly.
+ * @param {string} path Destination, as for saveTarget.
+ * @param {object} context Tool context.
+ * @returns {Promise<() => {fd: number, path: string}>} Synchronous opener that replaces the file; its caller closes fd.
+ */
+export async function streamTarget(path, context) {
+  const target = await saveTarget(path, context);
+  await mkdir(dirname(target.resolved), { recursive: true });
+  await rejectSymlinkPath(target.resolved, { cwd: target.scope.boundary });
+  return () => {
+    // A fresh inode never writes through a symbolic or hard link.
+    const previous = lstatSync(target.resolved, { throwIfNoEntry: false });
+    if (previous) unlinkSync(target.resolved);
+    const mode = previous?.isFile() ? previous.mode & 0o777 : 0o600;
+    return { fd: openSync(target.resolved, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, mode), path: target.path };
+  };
 }
 
 /** True when an existing destination is the same regular file as `metadata`. */

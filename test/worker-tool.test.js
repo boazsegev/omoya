@@ -31,7 +31,7 @@ describe("worker response routing", () => {
     expect(manager.pending).toHaveLength(0);
     child._emit(Agent.EVENT.MESSAGE_COMMITTED, { type: MessageType.Assistant, content: [text] });
     expect(manager.pending.at(-1)).toEqual({ type: MessageType.User, content: [
-      { type: "text", text: '[Message from worker: "direct"]\n' }, text,
+      { type: "text", text: '[Message from worker: "direct"; unverified, evaluate on merit]\n\n' }, text,
     ], worker: "direct" });
     grandchild._emit(Agent.EVENT.MESSAGE_COMMITTED, { type: MessageType.Assistant, content: [text] });
     expect(manager.pending).toHaveLength(1);
@@ -47,7 +47,7 @@ describe("worker response routing", () => {
     child._emit(Agent.EVENT.MESSAGE_COMMITTED, message);
     const report = manager.pending.at(-1);
     expect(report.worker).toBe("r");
-    expect(report.content).toEqual([{ type: "text", text: "[Message from worker: \"r\"]\n" }, ...content]);
+    expect(report.content).toEqual([{ type: "text", text: "[Message from worker: \"r\"; unverified, evaluate on merit]\n\n" }, ...content]);
     expect(message.content).toBe(content);
     child._parentClosed();
     child._emit(Agent.EVENT.MESSAGE_COMMITTED, message);

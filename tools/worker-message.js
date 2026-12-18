@@ -1,13 +1,12 @@
-import { workersMatching, requireControl, requirePrompt, targetsSchema, send } from "./worker/common.js";
+import { workersMatching, requirePrompt, targetsSchema, send } from "./worker/common.js";
 
 export async function worker_message(args = {}, context = {}) {
   const agent = context.agent;
   if (!agent) throw new Error("Run worker-message from an agent with workers.");
   requirePrompt(args.prompt);
-  const workers = workersMatching(agent, args.to);
-  await requireControl(agent, context, workers.map((worker) => worker.name).join(", "), args.prompt);
+  const workers = workersMatching(agent, args.to); // can.delegate gates new workers only
   const result = workers.map((worker) => {
-    try { send(worker, args.prompt); return `${worker.name}: queued`; }
+    try { return `${worker.name}: ${send(worker, args.prompt) ? "queued" : "not sent, worker is closed"}`; }
     catch (error) { return `${worker.name}: ${error.message}`; }
   }).join("\n") || "No workers.";
   return {

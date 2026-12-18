@@ -104,9 +104,12 @@ const ANTHROPIC_MODELS = Object.fromEntries([
   ["claude-fable-5", "Claude Fable 5"],
   ["claude-mythos-5-1", "Claude Mythos 5.1"],
   ["claude-mythos-5", "Claude Mythos 5"],
+  ["claude-fable-5-2", "Claude Fable 5.2"],
+  ["claude-opus-5-6", "Claude Opus 5.6"],
   ["claude-opus-5-5", "Claude Opus 5.5"],
   ["claude-opus-5", "Claude Opus 5"],
   ["claude-opus-4-8", "Claude Opus 4.8"],
+  ["claude-sonnet-5-6", "Claude Sonnet 5.6"],
   ["claude-sonnet-5-5", "Claude Sonnet 5.5"],
   ["claude-haiku-5-5", "Claude Haiku 5.5"],
   // the generation's standard window/cap; the live list and registry correct it
@@ -721,19 +724,20 @@ async function workspaceMode(baseUrl, auth = {}, signal) {
 /**
  * Live Anthropic-shaped /models IDs and metadata take precedence;
  * static and cached metadata fill only missing fields for those IDs.
- * On failure, registry/static/cache provide the fallback.
+ * On failure, registry/static/cache provide the fallback and `onError`
+ * receives the reason (Env reports it and retries).
  * Message-verified presets have no list route: static + registry +
  * cache only.
  * @this {Function} the registered provider class
  */
-async function models({ url, auth, settings = {}, signal } = {}) {
+async function models({ url, auth, settings = {}, signal, onError } = {}) {
   const baseUrl = baseUrlOf(url);
   const preset = presetOf(this, baseUrl);
   const byMessage = verifiesByMessage(preset, settings);
   let live = null;
   if (!byMessage) {
     try { live = (await workspaceMode(baseUrl, auth, signal)).models; }
-    catch { live = null; }
+    catch (error) { onError?.(error); }
   }
   // A failed live request returns to the static catalog plus any
   // registry snapshot already in memory — never another blocking download.

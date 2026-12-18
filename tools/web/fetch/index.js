@@ -5,7 +5,7 @@ import { BROWSER_HEADERS, fetchWithConnectTimeout, webRateSettings, webBudgetMs,
 
 import { localFetchPath, readLocalFetch } from "./local.js";
 import { decodeText } from "./encoding.js";
-import { MIME_BY_EXTENSION } from "../../read/mime-map.js";
+import { MIME_BY_EXTENSION } from "../../../lib/context/mime.js";
 import Env from "../../../lib/env.js";
 const { webFetchMethod, webFetchSafeMethod } = Env;
 

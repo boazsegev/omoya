@@ -5,7 +5,9 @@ description: "This skill should be used when designing or reviewing local APIs f
 
 # API Design
 
-APIs MUST be easy to use, hard to misuse and enables efficient implementations.
+APIs MUST be humanly intuitive, easy to use, hard to misuse and enables efficient implementations.
+
+The programmer shouldn't have to think like the implementation. The implementation should accommodate how the programmer naturally thinks.
 
 ## Architecture Before Signatures
 

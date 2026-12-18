@@ -1,7 +1,9 @@
 #!/usr/bin/env bun
 /** One fresh-process scan of enabled pinned projects. No long-lived imports. */
 import Jobs from "../../lib/jobs.js";
+import { errorsCatchAll } from "../../lib/unprotected.js";
 
+errorsCatchAll();
 const roots = process.argv.slice(2);
 if (roots.length !== 1) {
   console.error("daemon jobs: expected one project folder");

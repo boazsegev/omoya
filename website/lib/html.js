@@ -43,7 +43,8 @@ export function wordmark(word) {
 
 const NAV_ITEMS = [
   { href: "/", label: "Home" },
-  { href: "/api/", label: "API" },
+  { href: `${site.repository}/blob/main/GUIDE.md`, label: "User guide", external: true },
+  { href: "/api/", label: "API reference" },
 ];
 
 /**
@@ -65,6 +66,7 @@ export function page({ title, description, path, body, apiNav, apiSections, root
   const prefix = rootRelative ? "/" : depthPrefix(path);
   const href = (rootRelativeHref) => rootRelative ? rootRelativeHref : rebase(prefix, rootRelativeHref);
   const nav = NAV_ITEMS.map((item) => {
+    if (item.external) return `<a href="${item.href}">${item.label}</a>`;
     const current = item.href === "/" ? path === "/" : path.startsWith(item.href);
     return `<a href="${href(item.href)}"${current ? ' aria-current="page"' : ""}>${item.label}</a>`;
   }).join("");

@@ -4,6 +4,62 @@ Releases are listed newest first. The embedded library follows [Semantic Version
 
 ## [Unreleased]
 
+## [0.3.7] - 2027-01-01
+
+[Changes since 0.3.6](https://github.com/boazsegev/omoya/compare/0.3.6...0.3.7).
+
+### Added
+
+- Live agents can join or leave parent/child trees, including across projects, through Web sidebar dragging, Settings › Agent › Parent, the command palette, or the TUI's Agent settings › Parent menu. Agents keep their project, folder, conversation, effective permissions, and children. Work continues during a move; replies go to the parent present when the work finishes. These links last only for the current run, and the Web app asks before linking projects.
+- Dragging an agent onto another project's heading in the Web sidebar forks a copy into that project, after confirmation. The copy keeps the conversation, loaded skills, and permissions, follows the other project's instructions, and works in its folder; the original is unchanged. Library hosts use `agent.fork({ env })`.
+- An agent can work in another project's folder: drag a project's heading onto it in the Web sidebar, or use Settings › Agent › Works in. It writes only there, still reads its own project, and keeps its own settings and session. The folder can change at any time, for workers too, and is restored with the session. Library hosts set `agent.folder`, which now also accepts a folder outside the parent's for an existing worker.
+- `worker-create` resolves `subfolder` from the creating agent's current folder instead of the project folder, so it also works after the agent's folder changes.
+- `agent.childAdd(child)` and `agent.childRemove(child)` let library hosts move live agents. `Agent.EVENT.PARENT_CHANGED` reports the old and new parent; `agent.worker` distinguishes parent-created workers from independent or moved agents.
+- Web sidebar parent agents can collapse their child lists without stopping agents or changing the selected conversation. Collapse choices survive sidebar refreshes; an animated “Team” label shows working descendants even while hidden, and a warning indicates descendants waiting for a response.
+- Web endpoint settings and the TUI Models menu show why an endpoint's live model list failed while a cached or built-in list is in use. Embedders can read the reason from `listError` on `env.models()` entries.
+- TUI and Web tool cards show when each call was made and whether it is being written, queued, or running. Finished cards show the call's run time, plus the wait before it started when that reached one second. Resumed sessions show no times.
+- `bash.target` saves complete, unmodified stdout to a file instead of returning it inline, for foreground or background commands. It replaces the destination, creates missing parent folders, and requires write permission. Results report the saved byte count, stderr, and any exit code.
+- `Agent.EVENT.TOOL_RESULT` payloads include `duration`, the call's own run time in milliseconds.
+- Web chat shows `markdown` and `md` code blocks as rendered Markdown, with a Source button for the raw text. Text and unlabelled blocks open as source and offer a Render button. Copy always copies the raw text.
+- Web Settings has tabs reachable from the command palette and controls for initial thinking/tool-card expansion, composer suggestions, runaway guards, tool timeouts and parallel reads, web request rate, retries, default model concurrency, and endpoint request timeouts. Saved-setting fields show their source, offer reset where applicable, and report save failures. Number fields save on Enter or when left; Escape restores the stored value. Updates preserve unsaved text and clicks.
+- Web settings edits update the source that already holds a value, or user settings shared by all projects when none does. Startup overrides remain run-only; running agents adopt changed context, retry, and tool policies after model selection.
+- Web Settings has an MCP tab that lists servers with their status, offers sign-in, and adds or removes servers. Adding and removing need a local connection.
+- `env.mcpAdd(name, config)` and `env.mcpRemove(name)` validate and save MCP server changes in user settings and update that environment's tools immediately. Other open environments pick them up at their next tool refresh or restart. Removing a server retains sign-in tokens and leaves open connections pooled until static `Env.close()`.
+- `env.settingsScope(path)` identifies run-only, project, and user settings; `undefined` denotes a default or read-only package value.
+- Bundled `role-manager`, `role-supervisor`, and `role-critic` prompts start an agent with a defined responsibility: directing delegated work, delivering it, or evaluating it independently. Type your assignment after the prompt name, or put `/task` on the next line to also record durable task state.
+- `Context.automaticName` and the `automaticName` constructor option expose whether a session label was generated, preserving that information through resume and compaction.
+
+### Changed
+
+- **BREAKING:** Errors thrown by library event listeners no longer propagate to the code that caused the event. `Agent` and `Env` report them on stderr and continue. Throwing from `Env.EVENT.AGENT_ADDED` still refuses the agent, and `CLOSE_MARKED`/`CLOSED` errors still reject `agent.close()`. Throwing from `Agent.EVENT.TOOL_EXECUTE` refuses that call with a tool error the model can read, instead of ending the turn.
+- The TUI and Web new-chat screens list every available prompt instead of only the first six.
+- Project descriptions in Web Settings › Projects save as you type, without a button, and show whether the save succeeded.
+- The bundled `task` prompt respects assigned ownership: it can progress by delegation, and hands task state to the records' owner when the agent must not write them.
+- `process-list` lists only running background processes by default and counts the finished ones it hides. Pass `all: true` to list finished processes with their exit state.
+- Percentage-based plan consumption displays as `8%` instead of `8/100` in TUI status and TUI/Web usage details. Kimi subscription allowances out of 100 are recognized as percentages; count and currency quotas keep their existing formatting.
+- Web startup opens the most recently used project in the all-projects or group view, using saved project model-use timestamps. Explicit project URLs and session requests still take precedence.
+- Users and hosts can allow a worker to create its own workers by setting its `delegate` permission. It still starts denied.
+- **BREAKING:** Renaming a child to a sibling's name now throws `TypeError`. Library hosts must choose unique sibling names and handle rejected renames.
+- Web saved-session project sections start collapsed in multi-project views and retain the user's choices during sidebar refreshes.
+- Web code blocks wrap long lines instead of scrolling sideways. A Wrap button on chat code blocks turns this off for all blocks, and the browser remembers the choice.
+- Model lists refresh every six hours, so long-running processes pick up new models without a restart.
+- The built-in Anthropic fallback list includes Claude Opus 5.6, Sonnet 5.6, and Fable 5.2.
+- Built-in syntax highlighting in TUI code blocks and Web file previews recognizes types (including C `size_t`, `int64_t`, and custom type names), function calls, literals, variables, and data keys. It has word lists and comment rules for about 25 languages, uses a generic tokenizer for others, and colors comments and strings that span lines.
+
+### Fixed
+
+- Unexpected errors no longer end Web, TUI, headless agent, or Jobs processes and lose running work. Omoya logs a detailed “UNPROTECTED ERROR DETECTED” report on stderr and keeps running; the TUI shows a notice and prints the report on exit. Startup errors still exit.
+- A Web connection that fails, for example because its agent cannot be created, shows an error in that browser instead of stopping the server.
+- A background command whose saved output cannot be checked still completes, with the reason in its result.
+- `.sh`, `.bash`, and `.zsh` files are identified as shell scripts (`text/x-shellscript`) by `file-read` and attachments, and local ones can be read with `web-fetch`. More image, document, audio, video, archive, and font extensions are recognized too.
+- Messaging a worker that is closing no longer crashes Omoya and interrupts work in every open project; `worker-message` reports that the message was not sent. Workers that finish while their parent closes, and TUI messages to a closing agent, no longer crash it either.
+- Web sidebar agents stay selectable while they show a status or a waiting-for-response warning. The labels no longer squeeze out the agent's name, and clicking them selects the agent.
+- Web auto-compaction controls show the saved thresholds instead of always showing the defaults of 40% and 200,000 tokens.
+- Web saved-session counts include all sessions, not just the loaded recent page. Library hosts can read the pre-limit count from the non-enumerable `total` property on arrays returned by `Context.listAsync()`.
+- Renaming an agent also names its automatically labelled session, including after compaction or resume, without replacing an explicitly chosen session name.
+- Agents can always message and close their existing workers. The `delegate` permission now applies only to creating new workers.
+- A failed Anthropic or Kimi model-list request is retried instead of silently leaving the built-in list in place, which could hide newly released models.
+
 ## [0.3.6] - 2026-12-18
 
 [Changes since 0.3.5](https://github.com/boazsegev/omoya/compare/0.3.5...0.3.6).

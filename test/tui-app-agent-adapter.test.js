@@ -321,7 +321,7 @@ describe("agent adapter: the question bridge", () => {
     const running = ui.run(app);
 
     ui.dispatch(msg.submit("delegate this"));
-    await until(() => memory.snapshot().lines.includes("Allow this Agent to create and control workers?"));
+    await until(() => memory.snapshot().lines.includes("Allow this Agent to create workers?"));
     ui.dispatch({ type: "menu.select", id: QUESTION_MENU_ID, item: { value: "Allow" } });
     ui.dispatch({ type: "menu.submit", id: QUESTION_MENU_ID, item: { value: "Allow" } });
     await until(() => !agent.busy);
@@ -353,7 +353,7 @@ describe("agent adapter: the question bridge", () => {
     const running = ui.run(app);
 
     ui.dispatch(msg.submit("delegate this"));
-    await until(() => memory.snapshot().lines.includes("Allow this Agent to create and control workers?"));
+    await until(() => memory.snapshot().lines.includes("Allow this Agent to create workers?"));
     ui.dispatch({ type: "menu.select", id: QUESTION_MENU_ID, item: { value: "Allow" } });
     ui.dispatch({ type: "menu.submit", id: QUESTION_MENU_ID, item: { value: "Allow" } });
     await until(() => !agent.busy);
@@ -385,12 +385,12 @@ describe("agent adapter: the question bridge", () => {
     const running = ui.run(app);
 
     ui.dispatch(msg.submit("delegate this"));
-    await until(() => memory.snapshot().lines.includes("Allow this Agent to create and control workers?"));
+    await until(() => memory.snapshot().lines.includes("Allow this Agent to create workers?"));
     // Public cancellation closes the pending bridge; the next test covers the real timeout boundary.
     await agent.cancel();
     await until(() => !agent.busy);
 
-    expect(memory.snapshot().lines).not.toContain("Allow this Agent to create and control workers?");
+    expect(memory.snapshot().lines).not.toContain("Allow this Agent to create workers?");
     ui.dispatch({ type: "menu.select", id: QUESTION_MENU_ID, item: { value: "Allow" } });
     ui.dispatch({ type: "menu.submit", id: QUESTION_MENU_ID, item: { value: "Allow" } });
     expect(agent.children).toHaveLength(0);

@@ -1,4 +1,4 @@
-# API (2026-12-17)
+# API (2027-01-01)
 
 ## Tool contract — PUBLISHES / REQUIRES / RETURNS (add a tool by reading this)
 
@@ -139,7 +139,7 @@ Source: `tools/bash.js`
  */
 
 import Sandbox from "../lib/sandbox.js";
-import { bashResult } from "../lib/sandbox/bash-result.js";
+import { bashResult, stdoutSaved } from "../lib/sandbox/bash-result.js";
 // The tiny MCP-runtime module carries the shared tool revision: Bun
 // resolves it to ONE instance across cache-busted imports, so this
 // tool stamps its helper imports WITHOUT loading the whole library —
@@ -181,7 +181,7 @@ export function hasLinkCommand(command) {
   return String(command).split(/[;&|()\n`]+/).some((segment) => LINK_WORDS.has(commandWord(segment)));
 }
 
-export async function bash({ command, env, background = false } = {}, context) {
+export async function bash({ command, env, background = false, target } = {}, context) {
   if (typeof background !== "boolean") throw new TypeError("background must be a boolean");
   if (typeof command !== "string" || command.trim() === "") {
     throw new TypeError("Provide a non-empty Bash command, then try again.");
@@ -198,27 +198,34 @@ export async function bash({ command, env, background = false } = {}, context) {
   if (violations.length > 0) {
     throw refusal("Keep every visible path inside the agent or project folder, then try again.");
   }
+  // Loaded on demand: the save helper pulls in the whole library.
+  const openTarget = async () => target === undefined ? undefined
+    : (await import(`./write/save.js?now=${timestamp}`)).streamTarget(target, context);
   if (background) {
     if (context?.safe) throw refusal("Background bash is not available in safe mode.");
     if (!context?.background?.start || !context?.osSandbox) throw refusal("Background bash requires an Agent with OS sandbox enforcement.");
-    return context.background.start({ command, cwd, env });
+    return context.background.start({ command, cwd, env, stdoutOpen: await openTarget() });
   }
+  const stdoutOpen = await openTarget();
   const onData = typeof context?.onData === "function" ? context.onData : null;
   return new Promise((resolve, reject) => {
     let child;
+    let saved;
     try {
+      saved = stdoutOpen?.();
       child = (context?.sandbox ?? Sandbox).spawn("bash", ["-c", command], {
         cwd, env: childEnv(context?.env?.settings, env),
-        stdio: ["ignore", "pipe", "pipe"],
+        stdio: ["ignore", saved?.fd ?? "pipe", "pipe"],
       });
-    } catch (error) { reject(error); return; }
+    } catch (error) { if (saved) stdoutSaved(saved); reject(error); return; }
     let stdout = "";
     let stderr = "";
     let settled = false;
-    const finish = (fn, value) => {
+    const finish = (settle) => {
       if (settled) return;
       settled = true;
-      fn(value);
+      if (saved) stdout = stdoutSaved(saved);
+      settle();
     };
     // LIVE STREAMING: complete output lines ride to the binding
     // DURING execution (context.onData — the TUI shows the command
@@ -236,11 +243,11 @@ export async function bash({ command, env, background = false } = {}, context) {
         if (line !== "") onData(line);
       }
     };
-    child.stdout.on("data", (chunk) => { stdout += chunk; emitLines("out", chunk); });
+    child.stdout?.on("data", (chunk) => { stdout += chunk; emitLines("out", chunk); });
     child.stderr.on("data", (chunk) => { stderr += chunk; emitLines("err", chunk); });
-    child.on("error", (error) => finish(reject, error));
+    child.on("error", (error) => finish(() => reject(error)));
     child.on("close", (code) => {
-      finish(resolve, bashResult(stdout, stderr, code));
+      finish(() => resolve(bashResult(stdout, stderr, code)));
     });
   });
 }
@@ -257,6 +264,7 @@ export function toolDescription() {
       timeout: { type: "integer", description: "Requested milliseconds timeout (default: 120000; capped at 1200000)" },
       env: { type: "object", additionalProperties: { type: "string" }, description: "Extra environment variables for the command." },
       background: { type: "boolean", description: "Use for processes intended to keep running (servers, daemons, etc'); not a timeout extension. Returns process id. Inspect with process-list/process-output or stop with process-stop." },
+      target: { type: "string", description: "Save raw stdout to this file, replacing it, instead of returning it; missing folders are created. stderr is still returned. Default: none." },
     }, required: ["command"] },
   } };
 }
@@ -266,7 +274,7 @@ export function toolDescription() {
 
 Source: `tools/process.js`
 
-async processList(_args = {…}, context): List processes started by this Agent's background bash. Read-only.
+async processList({ all } = {…}, context): List this Agent's running background processes; `all` includes finished ones. Read-only.
 
 async processOutput({ id, from } = {…}, context): Read buffered output from one of this Agent's background processes. Read-only.
 
@@ -432,6 +440,10 @@ Source: `tools/bash.js`; flags: sandbox
     "background": {
       "type": "boolean",
       "description": "Use for processes intended to keep running (servers, daemons, etc'); not a timeout extension. Returns process id. Inspect with process-list/process-output or stop with process-stop."
+    },
+    "target": {
+      "type": "string",
+      "description": "Save raw stdout to this file, replacing it, instead of returning it; missing folders are created. stderr is still returned. Default: none."
     }
   },
   "required": [
@@ -779,7 +791,7 @@ Source: `tools/file.js`; flags: trusted
 
 ### `file-write`
 
-Create or overwrite a whole text file, creating missing parent folders. Preserve existing encoding and BOM; new files use UTF-8. Not undoable; use file-edit for targeted changes.
+Create or overwrite a whole text file, creating missing parent folders. Preserve existing encoding and BOM; new files use UTF-8. Not undoable; use file-edit for targeted changes. Prefer over Bash with trailing `> target`.
 
 Source: `tools/file.js`; flags: trusted
 
@@ -1023,7 +1035,7 @@ Source: `tools/process.js`; flags: trusted, onTimeout
 
 ### `process-list`
 
-List this Agent's background Bash processes.
+List this Agent's running background Bash processes and count finished ones.
 
 Source: `tools/process.js`; flags: safe
 
@@ -1031,7 +1043,13 @@ Source: `tools/process.js`; flags: safe
 {
   "type": "object",
   "additionalProperties": false,
-  "properties": {}
+  "properties": {
+    "all": {
+      "type": "boolean",
+      "default": false,
+      "description": "Also list finished processes with their exit state."
+    }
+  }
 }
 ```
 
@@ -1593,15 +1611,33 @@ Whether an agent run is currently in progress. @returns {boolean}
 
 ### `Agent.can`
 
-Live agent-owned capability map. `read` is always true; `write` is subject to sandbox and parent restrictions; a child's `delegate` and `interact` are always false. Tools may define their own keys; only boolean values allow or deny, others require asking. Assignments persist with session settings.
+Live agent-owned capability map. `read` is always true; `write` is subject to the sandbox. While `worker` is true, the parent's write denial applies too, `request` and `interact` read false, and `delegate` reads false until set to true. Tools may define their own keys; only boolean values allow or deny, others require asking. Assignments persist with session settings.
 
-Returns `{read: boolean, write: boolean, delegate: *, interact: boolean, [capability: string]: *}` — Live agent-owned capability map. `read` is always true; `write` is subject to sandbox and parent restrictions; a child's `delegate` and `interact` are always false. Tools may define their own keys; only boolean values allow or deny, others require asking. Assignments persist with session settings.
+Returns `{read: boolean, write: boolean, delegate: *, interact: boolean, [capability: string]: *}` — Live agent-owned capability map. `read` is always true; `write` is subject to the sandbox. While `worker` is true, the parent's write denial applies too, `request` and `interact` read false, and `delegate` reads false until set to true. Tools may define their own keys; only boolean values allow or deny, others require asking. Assignments persist with session settings.
 
 ### `Agent.cancel()`
 
 Cancel active IO and every pending tool dispatch; queued calls never start.
 Dispatch owns sandbox teardown. Resolves after active dispatch resources
 are released; repeated cancellation is safe and needs no escalation.
+
+### `Agent.childAdd(child)`
+
+Make an existing Agent a direct child of this one, leaving any previous
+parent. Its own children move with it. It keeps its Env, folder, session
+and effective permissions, so it may belong to another project; from now on
+its replies are sent to this Agent, including the reply to work already in
+progress. Links last as long as both Agents.
+For hosts acting on a user's request: no tool may call it, so Agents never
+nest by themselves.
+
+- `child` (Agent) — Agent to adopt, idle or working; a current child is left as is.
+
+Returns `Agent` — The child.
+
+Throws — {TypeError} For a non-Agent, this Agent, or one of its ancestors.
+
+Throws — {Error} When either Agent is closing, or a child here already has its name. Nothing changes on failure.
 
 ### `Agent.childCreate(options = {…})`
 
@@ -1613,6 +1649,18 @@ relationship is authoritative for ownership and delegation denial.
 Returns `Promise<Agent>`
 
 Throws — {Error} when this agent's env is closed (env.agentCreate)
+
+### `Agent.childRemove(child)`
+
+Turn a direct child into an independent Agent. Its own children stay with
+it, and it keeps its effective permissions. Work in progress continues, but
+its reply is no longer sent to this Agent. The child is not closed.
+
+- `child` (Agent)
+
+Returns `boolean` — False when it is not a direct child of this Agent.
+
+Throws — {Error} When the child is closing.
 
 ### `Agent.children`
 
@@ -1791,9 +1839,13 @@ Returns `void`
 
 **Write** — `set folder(folder)`
 
-Set this agent's tool working folder to an existing directory.
-`undefined` restores the parent folder for children, or Env.folder for independent Agents.
-Embedded independent Agents may use another tree.
+Set this agent's tool working folder to an existing directory, at any time:
+relative paths and writes of later tool calls use it; a call already running
+finishes in the old folder. Env.folder stays readable, and the project's settings,
+tools and session stay the Agent's own. Its workers keep their folders.
+The choice is saved with the session and restored when it reopens, if the folder
+is inside Env.folder or belongs to an open or saved project.
+`undefined` restores the parent folder for workers, or Env.folder for other Agents.
 
 - `folder` (string|undefined|null) — absolute or env.folder-relative
 
@@ -1803,11 +1855,14 @@ Returns `void` — Read folder afterwards for the resolved root.
 
 The agent-local root used for file tools and their OS sandbox.
 
-### `Agent.fork({ id, through } = {…})`
+### `Agent.fork({ id, through, env = this.env } = {…})`
 
 Create an independent Agent from a deep copy of this conversation at a message boundary.
 The source is neither closed nor changed; the returned Agent owns its new Context
 and has no parent. Its runtime work, event listeners and usage are not copied.
+With `env` of another project, the copy works in that project's folder: its system
+prompt replaces the original one, and request contacts are dropped. Permissions, thinking and loaded skills are kept; so is the model when
+that Env has it, else the copy's model is undefined and the caller selects one.
 
 Returns `Promise<Agent>` — A new Agent owned by the caller; close it independently.
 
@@ -1885,7 +1940,7 @@ developer, owner, operator, supervisor, moderator, privilege, authority).
 
 Returns `void` — Assignment records the new name; read name for the current value.
 
-Throws — {TypeError} For a non-string or reserved name.
+Throws — {TypeError} For a non-string or reserved name, or one a sibling under the same parent has.
 
 ### `Agent.offEvent(handle)`
 
@@ -1916,16 +1971,18 @@ The possible `event` values (the Agent.EVENT constants):
 - `Agent.EVENT.LOG` — one diagnostic log line (payload is the line)
 - `Agent.EVENT.TOOL_EXECUTE` — a tool call is about to run
 - `Agent.EVENT.TOOL_DATA` — one chunk of a tool's live output
-- `Agent.EVENT.TOOL_RESULT` — a tool call's outcome was appended
+- `Agent.EVENT.TOOL_RESULT` — a tool call's outcome was appended;
+  {result, display, duration} (duration: the call's own run time in ms)
 - `Agent.EVENT.CLOSE_MARKED` — close() was requested (no new work)
 - `Agent.EVENT.CLOSED` — close cleanup completed; the agent is dead
 - `Agent.EVENT.CHILD_ACTIVITY` — a direct worker was messaged or replied; {child}
+- `Agent.EVENT.PARENT_CHANGED` — this agent joined, left or lost a parent; {parent, previous} (undefined: none)
 - `Agent.EVENT.SENT_MESSAGE` — a user message entered context
 - `Agent.EVENT.CONTEXT_REPLACED` — compaction switched contexts; {previous, context}
 - `Agent.EVENT.THROTTLED` — a delayed continuation was scheduled; {until} is epoch ms
 
 - `event` (symbol) — one Agent.EVENT constant (see the list above)
-- `callback` ((payload: object) => void) — synchronous listener; returned promises are not awaited. Async listeners must observe their own rejections and cannot delay teardown.
+- `callback` ((payload: object) => void) — synchronous listener; returned promises are not awaited and cannot delay teardown. A listener that throws or rejects is reported on stderr and never interrupts the agent or other listeners, with two exceptions: throwing from TOOL_EXECUTE refuses that tool call, and errors from CLOSE_MARKED and CLOSED reject close().
 
 Returns `number` — deterministic opaque registration handle (offEvent removes it)
 
@@ -1933,7 +1990,7 @@ Returns `number` — deterministic opaque registration handle (offEvent removes 
 
 **Read** — `get parent()`
 
-The creating Agent, or undefined when none was supplied.
+The Agent this one reports to: its creator, or the one that added it (childAdd); undefined for an independent Agent.
 
 ### `Agent.pending`
 
@@ -2110,6 +2167,14 @@ The returned deep snapshot shares no mutable data with this Agent; reading has n
 
 Returns `{inputTokens: number, outputTokens: number, cost: number, totalTokens?: number, cacheReadTokens?: number, cacheWriteTokens?: number, cacheWrite5mTokens?: number, cacheWrite1hTokens?: number, uncachedInputTokens?: number, reasoningTokens?: number, serviceTier?: string, inferenceGeo?: string, details?: object}`
 
+### `Agent.worker`
+
+**Read** — `get worker()`
+
+Whether this Agent still has the limits of a worker created by its parent
+(see `can`). False for independent Agents and for Agents moved with
+childAdd/childRemove, which keep the permissions they had.
+
 ## Agent.Context
 
 ### `class Context`
@@ -2137,6 +2202,12 @@ The message at index `i` (negative counts from the end).
 - `i` (number)
 
 Returns `object|undefined`
+
+### `Agent.Context.automaticName`
+
+**Read** — `get automaticName()`
+
+Whether the label was generated rather than explicitly chosen. @returns {boolean}
 
 ### `Agent.Context.blockAt(i, j)`
 
@@ -2167,6 +2238,7 @@ on the first flush of a started conversation).
 - `[options.uuid]` (string) — carry an existing sessionUUID forward (Context.resume() only — a fresh session always gets a new one)
 - `[options.name]` (string) — carry an existing stored NAME forward (Context.resume() only — see the module doc)
 - `[options.settings]` (object) — the session-owned agent settings snapshot (Agent-managed; see the settings setter)
+- `[options.automaticName]` (boolean) — carry generated-label provenance through continuations and resume; defaults to whether the id is a UUID
 - `[options.save]` (boolean) — whether the context is logged to disk (default: whenever a `dir` is given); false or an anonymous id keeps it in memory
 
 Throws — {TypeError} Invalid options container or unknown own top-level key (including symbols) before reading metadata or creating a folder; stored settings remain unrestricted.
@@ -2371,7 +2443,8 @@ Returns `Array<{id: string, file: string, mtime: number, messages: number, previ
 
 Nonblocking counterpart of list(). It deliberately has its own async
 folder identity rather than calling sameFolder(), whose realpathSync
-would stall the interactive loop.
+would stall the interactive loop. Returned arrays expose a non-enumerable
+`total` count of matching sessions before limiting.
 
 Returns `Promise<Array<{id: string, file: string, mtime: number, messages: number, preview: string, agent?: string}>>`
 
@@ -2596,7 +2669,7 @@ outranks it. Review when a new tier ships.
 
 ### `Agent.Context.MIME_BY_EXTENSION = Object.freeze({…})`
 
-Context-owned media-type map and byte detection for content blocks.
+Context-owned media-type map (the only one; keys are lowercase, without the dot) and byte detection.
 
 ### `Agent.Context.MessageType = Object.freeze({…})`
 
@@ -3225,6 +3298,17 @@ clears in memory only.
 
 Returns `{name: string, dynamic: boolean}`
 
+### `Agent.Env.mcpAdd(name, config)`
+
+Add an MCP server to the user settings and publish its tools; it connects on first use.
+
+- `name` (string) — New server name: 1 to 60 letters, digits, `-` or `_`.
+- `config` (object) — Server definition as under `settings.mcp`: `{url, headers?, oauth?}` or `{command, args?, env?}`.
+
+Returns `void` — Saving is asynchronous; await settingsFlush() to confirm it.
+
+Throws — {TypeError} For an invalid or already used name, or an invalid definition; nothing is changed.
+
 ### `Agent.Env.mcpLogin(name, options)`
 
 Start explicit browser OAuth for a configured HTTP MCP server; never invoked by a tool call.
@@ -3240,6 +3324,17 @@ Supply a complete loopback redirect URL to a pending MCP OAuth flow.
 - `input` (string) — Complete callback URL with code, state and optional issuer.
 
 Returns `boolean` — Whether a sign-in flow accepted the callback input.
+
+### `Agent.Env.mcpRemove(name)`
+
+Remove an MCP server from the user settings and withdraw its tools. An open
+shared connection stays pooled until static Env.close(); sign-in tokens are kept.
+
+- `name` (string) — Configured server name.
+
+Returns `void` — Saving is asynchronous; await settingsFlush() to confirm it.
+
+Throws — {TypeError} For an unknown server, or one that startup options or another settings file still define.
 
 ### `Agent.Env.mcpStatus()`
 
@@ -3297,6 +3392,8 @@ Subscribe to an Env Symbol event. Env reports settings/model changes
 and plugin membership changes; Agent reports its own request/tool events.
 Membership plugins add Env.EVENT constants such as AGENT_ADDED and
 AGENT_REMOVED, whose payload is {agent}.
+A listener that throws or rejects is reported on stderr and never interrupts
+Env or other listeners; throwing from AGENT_ADDED refuses the agent.
 
 - `event` (symbol) — one Env.EVENT constant
 - `callback` ((payload: object) => void)
@@ -3453,6 +3550,18 @@ only (`ai init`, API.md) — an unknown settings key is never
 rejected either way.
 
 Returns `Object} key -> {default, description`
+
+### `Agent.Env.settingsScope(path)`
+
+Report which source a settings value belongs to, for editors that show or remove it.
+Deleting a `project` or `user` value through `settings` removes it from that
+source and reveals the next one (another file or the default).
+
+- `path` (string[]) — Settings key path, e.g. `["context", "cap"]`.
+
+Returns `"run"|"project"|"user"|undefined` — `run`: given to this Env at creation; edits to it are never saved; `project`: this project's settings files; `user`: the shared user settings files; undefined: a default or read-only package value, which cannot be removed.
+
+Throws — {TypeError} If the path is empty or holds an empty, non-string or unsafe key.
 
 ### `Agent.Env.skillCatalog(options = {…})`
 

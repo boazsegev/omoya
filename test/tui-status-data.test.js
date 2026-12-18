@@ -62,6 +62,13 @@ test("turnReadoutParts: a subscription-session window (5h/7d, {total:100, used, 
   expect(after).toBe("4.2% · 5h 2/100 (2.0%) · 7d 42/100 (42.0%)");
 });
 
+test("formatQuotaText: percent quotas show consumption without redundant counts", () => {
+  for (const used of [0, 8.03, 100]) {
+    expect(formatQuotaText("5h", { total: 100, used, unit: "percent", reset: "6m0s" })).toBe(`5h ${used}% · reset 6m0s`);
+    expect(formatQuotaText("5h", { total: 100, remaining: 100 - used, unit: "percent" })).toBe(`5h ${used}%`);
+  }
+});
+
 test("formatQuotaText: used/total percentage and remaining-only formatting (unchanged)", () => {
   expect(formatQuotaText("weekly", { total: 131100, used: 4000 })).toBe("weekly 3.9K/128.0K (3.1%)");
   expect(formatQuotaText("requests", { remaining: 49 })).toBe("requests 49 left");

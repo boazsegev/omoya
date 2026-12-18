@@ -1,6 +1,6 @@
 // test/agent-bash.test.js — execution, path guard, and link-authoring refusal.
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { linkSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import Env from "../lib/env.js";
 import Agent from "../lib/agent.js";
@@ -99,6 +99,51 @@ describe("bash tool", () => {
 
   test("allows ls so listings can stream into other commands", async () => {
     await expect(bash({ command: "ls -d . | awk '{print \"dir:\" $0}'" })).resolves.toBe("dir:.");
+  });
+
+  describe("target", () => {
+    const setup = () => {
+      mkdirSync(ROOT, { recursive: true });
+      return { env: { folder: resolve(ROOT) } };
+    };
+
+    test("saves exact stdout and returns only its size, stderr and exit code", async () => {
+      const chunks = [];
+      const context = { ...setup(), onData: (chunk) => chunks.push(chunk) };
+      const result = await bash({ command: "printf '\\377\\000out\\n\\n'; printf 'err\\n' >&2; exit 3", target: "new/out.bin" }, context);
+      expect(result).toBe("[exit code 3]\nSaved 7 bytes of stdout to new/out.bin\n[stderr]\nerr");
+      expect([...readFileSync(`${ROOT}/new/out.bin`)]).toEqual([255, 0, 111, 117, 116, 10, 10]);
+      expect(chunks).toEqual(["err"]);
+    });
+
+    test("saves output beyond the inline limit whole", async () => {
+      const result = await bash({ command: "head -c 300000 /dev/zero", target: "big" }, setup());
+      expect(result).toBe("Saved 300000 bytes of stdout to big");
+      expect(statSync(`${ROOT}/big`).size).toBe(300000);
+    });
+
+    test("replaces a file, keeping its mode and other hard links intact", async () => {
+      const context = setup();
+      writeFileSync(`${ROOT}/out`, "a longer old value", { mode: 0o700 });
+      linkSync(`${ROOT}/out`, `${ROOT}/other`);
+      await bash({ command: "printf new", target: "out" }, context);
+      expect(readFileSync(`${ROOT}/out`, "utf8")).toBe("new");
+      expect(statSync(`${ROOT}/out`).mode & 0o777).toBe(0o700);
+      expect(readFileSync(`${ROOT}/other`, "utf8")).toBe("a longer old value");
+    });
+
+    test("refused targets and commands leave files alone and never run", async () => {
+      const context = setup();
+      writeFileSync(`${ROOT}/keep`, "keep");
+      symlinkSync("keep", `${ROOT}/link`);
+      for (const target of ["", "../escape", "link", "."]) {
+        await expect(bash({ command: "printf ran > ran", target }, context)).rejects.toThrow();
+      }
+      await expect(bash({ command: "cd sub", target: "keep" }, context)).rejects.toThrow(/^Remove cd/);
+      await expect(bash({ command: "printf x", target: "keep" }, { ...context, safe: true })).rejects.toThrow(/safe mode/);
+      expect(readFileSync(`${ROOT}/keep`, "utf8")).toBe("keep");
+      expect(() => statSync(`${ROOT}/ran`)).toThrow();
+    });
   });
 
   test("validates arguments", async () => {

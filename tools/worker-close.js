@@ -1,10 +1,9 @@
-import { workersMatching, requireControl, targetsSchema, send } from "./worker/common.js";
+import { workersMatching, targetsSchema, send } from "./worker/common.js";
 
 export async function worker_close(args = {}, context = {}) {
   const agent = context.agent;
   if (!agent) throw new Error("Run worker-close from an agent with workers.");
-  const workers = workersMatching(agent, args.workers);
-  await requireControl(agent, context, workers.map((worker) => worker.name).join(", "));
+  const workers = workersMatching(agent, args.workers); // can.delegate gates new workers only
   const settled = await Promise.allSettled(workers.map(async (worker) => {
     if (worker.busy) send(worker, "/handoff");
     await worker.close();

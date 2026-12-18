@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import Env from "../lib/env.js";
 import Agent from "../lib/agent.js";
@@ -46,12 +46,42 @@ describe("Agent-owned background bash", () => {
       { id: "2", command: "printf 'first\nsecond'", state: "exited(0)", uptime: 3000, bytes: 5 },
       { id: "3", command: "sleep 30", state: "exited(SIGTERM)", uptime: 13522, bytes: 0 },
     ];
-    expect(await processList({}, { background: { list: () => processes } })).toBe([
+    expect(await processList({ all: true }, { background: { list: () => processes } })).toBe([
       "id | state | uptime | bytes | command",
       `1 | running | 12000ms | 245B | ${JSON.stringify(processes[0].command)}`,
       `2 | exited(0) | 3000ms | 5B | ${JSON.stringify(processes[1].command)}`,
       `3 | exited(SIGTERM) | 13522ms | 0B | ${JSON.stringify(processes[2].command)}`,
     ].join("\n"));
+  });
+
+  test("process-list hides finished processes by default and reports how many", async () => {
+    const entry = (id, state) => ({ id, command: "work", state, uptime: 10, bytes: 0 });
+    const list = (args, ...entries) => processList(args, { background: { list: () => entries } });
+    const header = "id | state | uptime | bytes | command";
+    const running = '1 | running | 10ms | 0B | "work"';
+    expect(await list({}, entry("1", "running"))).toBe(`${header}\n${running}`);
+    expect(await list({}, entry("1", "running"), entry("2", "exited(0)"), entry("3", "exited(3)")))
+      .toBe(`${header}\n${running}\n2 finished hidden (1 failed or stopped); use all: true to show.`);
+    expect(await list({}, entry("2", "exited(0)")))
+      .toBe("No running background processes.\n1 finished hidden; use all: true to show.");
+  });
+
+  test("process-list publishes an optional boolean and normalizes its spellings", async () => {
+    const { inputSchema } = processDescription()["process-list"];
+    expect(inputSchema.additionalProperties).toBe(false);
+    expect(inputSchema.required).toBeUndefined();
+    expect(inputSchema.properties.all).toMatchObject({ type: "boolean", default: false });
+    const background = { list: () => [{ id: "1", command: "work", state: "exited(0)", uptime: 10, bytes: 0 }] };
+    for (const all of [true, "true", " TRUE "]) expect(await processList({ all }, { background })).toContain("1 | exited(0) | ");
+    for (const all of [undefined, null, false, "False"]) expect(await processList({ all }, { background })).toStartWith("No running background processes.");
+    await expect(processList({ all: "failed" }, { background })).rejects.toThrow('all must be true or false, received "failed"; use all: true to include finished processes');
+  });
+
+  test("process-list filters real processes through Agent dispatch", async () => {
+    const { agent } = await setup("list-filter");
+    await started(agent, "exit 3");
+    expect(await invoke(agent, "process-list", {})).toBe("No running background processes.\n1 finished hidden (1 failed or stopped); use all: true to show.");
+    expect(await invoke(agent, "process-list", { all: true })).toContain("1 | exited(3) | ");
   });
 
   test("an empty process-list remains a successful result through the Agent loop", async () => {
@@ -104,6 +134,17 @@ describe("Agent-owned background bash", () => {
     expect(await invoke(agent, "process-join", { id: startedProcess.id })).toBe("[exit code 7]\nout\n[stderr]\nerr");
     expect(await invoke(agent, "bash", { command: "printf 'out\\n'; printf 'err\\n' >&2; exit 7" })).toBe("[exit code 7]\nout\n[stderr]\nerr");
     await expect(invoke(agent, "process-join", { id: "unknown" })).rejects.toThrow(/Unknown process/);
+  });
+
+  test("target saves stdout in the forked foreground and in the background", async () => {
+    const { agent } = await setup("target");
+    const command = "printf 'out\\n'; printf 'err\\n' >&2; exit 7";
+    const expected = (name) => `[exit code 7]\nSaved 4 bytes of stdout to ${name}\n[stderr]\nerr`;
+    expect(await invoke(agent, "bash", { command, target: "fore.txt" })).toBe(expected("fore.txt"));
+    const first = await invoke(agent, "bash", { command, target: "back.txt", background: true });
+    expect(first.output).toBe("err\n");
+    expect(await invoke(agent, "process-join", { id: first.id })).toBe(expected("back.txt"));
+    for (const name of ["fore.txt", "back.txt"]) expect(readFileSync(`${ROOT}/target/${name}`, "utf8")).toBe("out\n");
   });
 
   test("join timeout starts on join, stops process group and returns bash-style result", async () => {

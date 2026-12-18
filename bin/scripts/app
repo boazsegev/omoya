@@ -3,6 +3,7 @@
 import { basename } from "node:path";
 import AI from "../../lib/app.js";
 import Env from "../../lib/env.js";
+import { errorsCatchAll } from "../../lib/unprotected.js";
 import { runMcpLogin } from "../../lib/app/cli/mcp-login.js";
 import { runLoginWizard } from "../../lib/app/cli/login.js";
 import { writeSettingsTemplate } from "../../lib/app/cli/init.js";
@@ -115,6 +116,7 @@ async function main() {
   process.exitCode = result.code;
 }
 
+errorsCatchAll();
 main().catch((error) => {
   process.stderr.write(`${program}: ${error?.message ?? error} (see --help)\n`);
   process.exit(CLI.EXIT.usage);

@@ -90,3 +90,31 @@ test("model settings refresh the already mounted welcome without replacing it", 
     else delete globalThis.navigator;
   }
 });
+
+test("a new chat offers every catalog prompt", async () => {
+  const names = ["document", "matchMedia", "navigator"];
+  const previous = names.map((name) => Object.getOwnPropertyDescriptor(globalThis, name));
+  const node = (tag) => ({ tag, children: [], append(...items) { this.children.push(...items); }, setAttribute() {}, addEventListener() {} });
+  let mounted;
+  const transcript = { querySelector: () => null, insertBefore: (item) => { mounted = item; } };
+  const fakes = [
+    { querySelector: () => transcript, createElement: node, createElementNS: (_, tag) => node(tag), createTextNode: (text) => ({ text }) },
+    () => ({ matches: false }),
+    { platform: "", userAgent: "" },
+  ];
+  names.forEach((name, i) => Object.defineProperty(globalThis, name, { configurable: true, value: fakes[i] }));
+  const { state } = await import("../lib/app/web/public/app/state.js");
+  const { syncWelcome } = await import("../lib/app/web/public/app/views/transcript/transcript.js");
+  const { catalog, blocks } = state;
+  const prompts = Array.from({ length: 20 }, (_, i) => `prompt-${i}`);
+  try {
+    state.blocks = [];
+    state.catalog = { ...catalog, prompts };
+    syncWelcome();
+    const tips = mounted.children.find((item) => item.className === "empty-tips");
+    expect(tips.children.map((item) => item.children[0].text)).toEqual(prompts.map((name) => `/${name}`));
+  } finally {
+    Object.assign(state, { catalog, blocks });
+    names.forEach((name, i) => previous[i] ? Object.defineProperty(globalThis, name, previous[i]) : delete globalThis[name]);
+  }
+});

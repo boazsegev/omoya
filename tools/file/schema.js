@@ -81,7 +81,7 @@ export function fileDescriptions() {
     // Result: "Wrote 120 lines to x.md (created)" or "(replaced)". Not recorded for undo.
     "file-write": {
       trusted: true,
-      description: "Create or overwrite a whole text file, creating missing parent folders. Preserve existing encoding and BOM; new files use UTF-8. Not undoable; use file-edit for targeted changes.",
+      description: "Create or overwrite a whole text file, creating missing parent folders. Preserve existing encoding and BOM; new files use UTF-8. Not undoable; use file-edit for targeted changes. Prefer over Bash with trailing `> target`.",
       inputSchema: {
         type: "object", additionalProperties: false, required: ["path", "content"],
         properties: {

@@ -1,7 +1,7 @@
 // test/app-shared-format.test.js — the presentation text App.TUI and App.Web
 // share (lib/app/shared/format.js, served to the SPA at /format.js).
 import { expect, test } from "bun:test";
-import { formatAmount, formatDuration, parseArgs, quotaUsedTotal, resetAtMs, resetCountdown, resetDurationMs, resetText, settingChips, toolSummary } from "../lib/app/shared/format.js";
+import { formatAmount, formatDuration, parseArgs, quotaUsedTotal, resetAtMs, resetCountdown, resetDurationMs, resetText, settingChips, toolSummary, toolTiming } from "../lib/app/shared/format.js";
 
 test("toolSummary: a preferred subject key wins over a JSON dump, from objects or JSON text", () => {
   expect(toolSummary({ path: "README.md", startLine: 1 })).toBe("README.md");
@@ -19,6 +19,14 @@ test("parseArgs: JSON objects parse; anything else passes through", () => {
   expect(parseArgs('{"a":1}')).toEqual({ a: 1 });
   expect(parseArgs("{broken")).toBe("{broken");
   expect(parseArgs("text")).toBe("text");
+});
+
+test("toolTiming: unobserved parts are omitted and short waits stay hidden", () => {
+  const called = new Date(2026, 0, 2, 9, 5, 7).getTime();
+  expect(toolTiming({}, "ok")).toBe("");
+  expect(toolTiming({}, "queued")).toBe("queued");
+  expect(toolTiming({ called, started: called + 999, duration: 0 }, "ok")).toBe("09:05:07 · ran 1ms");
+  expect(toolTiming({ started: called, duration: 95000 }, "error")).toBe("09:05:07 · ran 1m35s");
 });
 
 test("formatDuration: ms, seconds, then minutes", () => {

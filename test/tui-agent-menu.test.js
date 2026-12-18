@@ -152,8 +152,8 @@ describe("active-agent menu snapshots", () => {
     for (const [row, value] of submenu.items.slice(2).map((row) => [row, row.value.value])) {
       expect(resolveMenuAction(row.value)).toEqual({ kind: "agent.can.request", value });
     }
-    const child = agent("child", root);
-    expect(buildMenuItems(masterMenuOptions(child, env, "(none)/(none)", { catalog: { sessions: [], prompts: [] } })).filter((row) => row.value?.type?.startsWith("agent.can."))).toEqual([]);
+    const child = Object.assign(agent("child", root), { worker: true });
+    expect(buildMenuItems(masterMenuOptions(child, env, "(none)/(none)", { catalog: { sessions: [], prompts: [] } })).filter((row) => row.value?.type?.startsWith("agent.can.request"))).toEqual([]);
     expect(buildMenuItems({ linked: true }).find((row) => row.label === "Allow group request | Deny (linked agent)")?.kind).toBe("info");
   });
 

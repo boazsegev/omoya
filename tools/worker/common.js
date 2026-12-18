@@ -3,17 +3,18 @@ import Context from "../../lib/context.js";
 export const NOTICE = "<notice>You are a worker recruited by another agent. Perform your assigned task yourself.</notice>\n";
 const DELEGATION_UNAVAILABLE = "delegation unavailable, please continue without workers";
 
-export async function requireControl(agent, context, details, prompt) {
+/** Gate worker creation on can.delegate, asking the user when undecided. */
+export async function requireDelegate(agent, context, details, prompt) {
   if (agent.can.delegate === true) return;
   if (agent.can.interact !== true) throw new Error("tool unavailable");
   if (agent.can.delegate === false || typeof context?.question?.ask !== "function") throw new Error(DELEGATION_UNAVAILABLE);
   const answers = await context.question.ask([{
-    question: "Allow this Agent to create and control workers?",
+    question: "Allow this Agent to create workers?",
     header: "Allow Agent to spawn / delegate?",
     details,
     options: [
-      { label: "Allow", description: "Allow this and future worker calls from this Agent.", ...(prompt ? { preview: { type: "text", title: "Worker prompt", content: prompt } } : {}) },
-      { label: "Deny", description: "Deny this and future worker calls from this Agent." },
+      { label: "Allow", description: "Allow this Agent to create workers now and later.", ...(prompt ? { preview: { type: "text", title: "Worker prompt", content: prompt } } : {}) },
+      { label: "Deny", description: "Deny new workers now and later. Existing workers stay reachable." },
     ],
   }]);
   const answer = answers?.[0];
@@ -51,6 +52,11 @@ export const targetsSchema = {
   description: 'Worker names, /regex/ patterns, or ["*"] for all workers. Use * alone.',
 };
 
+/** Submit a prompt without waiting for the worker's turn.
+ * @returns {boolean} false when the worker is closing and no longer accepts messages. */
 export function send(worker, prompt) {
-  worker.send(Context.messageUser(prompt));
+  if (worker.closeMarked) return false;
+  // The worker's own events report a failed run; it must never reject unobserved.
+  worker.send(Context.messageUser(prompt)).catch(() => {});
+  return true;
 }

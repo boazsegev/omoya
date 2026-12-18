@@ -23,7 +23,7 @@ export async function request(args = {}, context = {}) {
   const to = newCorrected(args.to, args.new);
   if (typeof to !== "string" || !to.includes("@")) throw new Error('Use to: "<name>@<project>", or to: "new:<role-name>@<project>" to start an agent.');
   if (typeof prompt !== "string" || !prompt.trim()) throw new Error("Provide a self-contained prompt.");
-  if (agent.parent) throw new Error("Don't use tools for messaging parent / supervisor – emit text output instead.");
+  if (agent.worker) throw new Error("Don't use tools for messaging parent / supervisor – emit text output instead.");
   await requireRequest(agent, context, `Request to ${to}${model ? ` (${model})` : ""}:\n${prompt}`);
   const address = await agent.request({ to, prompt, ...(safe === undefined ? {} : { safe }), ...(model === undefined ? {} : { model }) });
   return {

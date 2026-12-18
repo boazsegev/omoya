@@ -191,18 +191,20 @@ describe("scoped settings", () => {
     expect(values(agentMenu.items, "session-save")).toEqual([{ type: "session-save", value: false }]);
   });
 
-  test("exposes Allow, Deny and Ask while linked agents cannot discover permission edits", () => {
+  test("exposes Allow, Deny and Ask while linked agents only choose Allow or Deny for delegation", () => {
     const options = fixture();
     const search = buildActionSearch(options);
     for (const type of ["agent.can.delegate", "agent.can.request"]) {
       expect(values(search, type).map((value) => value.value)).toEqual([true, false, undefined]);
     }
-    options.agent.parent = {};
+    options.agent.worker = true;
     options.linked = false;
     const locked = buildAccessItems({ type: "access.settings.agent" }, options);
-    expect(locked.items.filter((row) => row.kind === "info" && row.label.includes("linked agent"))).toHaveLength(2);
-    expect(actions(locked.items).some((row) => row.value.type.startsWith("agent.can."))).toBe(false);
-    expect(buildActionSearch(options).some((row) => row.value.type.startsWith("agent.can."))).toBe(false);
+    expect(locked.items.filter((row) => row.kind === "info" && row.label.includes("linked agent"))).toHaveLength(1);
+    expect(values(locked.items, "agent.can.request-menu")).toEqual([]);
+    const search2 = buildActionSearch(options);
+    expect(values(search2, "agent.can.request")).toEqual([]);
+    expect(values(search2, "agent.can.delegate").map((value) => value.value)).toEqual([true, false]);
   });
 
   test("reads personal/effective terminal values, whitelists keys and offers explicit reset", () => {
@@ -259,6 +261,24 @@ describe("scoped settings", () => {
     expect(values(items, "endpoint-policy")).toEqual([{ type: "endpoint-policy", endpoint: "provider" }]);
     expect(values(buildAccessRoot(fixture()), "login")).toContainEqual({ type: "login" });
     expect(values(items, "logout")).toEqual([{ type: "logout", endpoint: "provider" }]);
+  });
+});
+
+describe("agent families", () => {
+  test("agent settings lead to a parent picker without the agent, its descendants, or a second menu level", () => {
+    const options = fixture();
+    const target = { name: "case", env: options.currentEnv };
+    const child = { name: "research", env: { folder: "/work/beta", name: "beta" }, parent: options.agent };
+    options.agents = [{ agent: options.agent, name: "alpha/same" }, { agent: child, name: "beta/research", depth: 1 }, { agent: target, name: "alpha/case" }];
+    expect(buildAccessRoot(options).find((row) => row.value?.agent === child).label).toBe("  beta/research");
+    const row = buildAccessItems({ type: "access.settings.agent" }, options).items.find((item) => item.value?.type === "access.agent.parent");
+    expect(row.note).toBe("None (independent)");
+    const picker = buildAccessItems(row.value, options);
+    expect(picker.title).toBe("Parent of alpha/same");
+    expect(actions(picker.items).map((item) => [item.label, item.value.parent, item.note])).toEqual([["None (independent)", undefined, "current"], ["alpha/case", target, undefined]]);
+    const nested = buildAccessItems({ type: "access.agent.parent", agent: child }, options);
+    expect(actions(nested.items).find((item) => item.note === "current").value.parent).toBe(options.agent);
+    expect(values(buildActionSearch(options), "access.agent.parent.set")).toHaveLength(2);
   });
 });
 

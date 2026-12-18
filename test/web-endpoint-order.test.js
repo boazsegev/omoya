@@ -21,7 +21,7 @@ test("web settings alphabetizes endpoints including disabled policies and per-mo
   const beforeMatchMedia = Object.getOwnPropertyDescriptor(globalThis, "matchMedia");
   globalThis.matchMedia = () => ({ matches: false });
   const { state } = await import("../lib/app/web/public/app/state.js");
-  const { renderSettingsBody } = await import("../lib/app/web/public/app/views/panels/panels.js");
+  const { renderSettingsBody } = await import("../lib/app/web/public/app/views/panels/settings.js");
   const beforeState = { endpoints: state.endpoints, settings: state.settings };
   const body = node("div");
   globalThis.document = {

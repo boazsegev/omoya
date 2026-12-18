@@ -29,7 +29,7 @@ test("saved cache coalesces readers, bounds initial preview work, and retries fa
 test("sidebar serves latest ten, searches older named sessions, and never scans on request start or settings", async () => {
   const env = await testEnv();
   const records = Array.from({ length: 24 }, (_, index) => ({ id: `session-${index}`, name: index === 23 ? "Ancient release" : "Recent", preview: "conversation", mtime: 1000 - index }));
-  const lookup = spyOn(Agent.Context, "listAsync").mockImplementation(async ({ limit }) => records.slice(0, limit));
+  const lookup = spyOn(Agent.Context, "listAsync").mockImplementation(async ({ limit }) => Object.assign(records.slice(0, limit), { total: records.length }));
   const workspace = await createWorkspace({ session: { kind: "anonymous" } }, { env, options: {} });
   const sent = [];
   const ws = { readyState: WebSocket.OPEN, send: (json) => sent.push(JSON.parse(json)) };
@@ -39,6 +39,7 @@ test("sidebar serves latest ten, searches older named sessions, and never scans 
     const initial = sent.findLast((packet) => Array.isArray(packet.recent));
     expect(initial.recent.map((item) => item.id)).toEqual(records.slice(0, 10).map((item) => item.id));
     expect(initial.more[env.folder]).toBe(true);
+    expect(initial.totals[env.folder]).toBe(24);
     expect(lookup.mock.calls.map(([options]) => options.limit)).toEqual([11]);
     sent.length = 0;
     const agent = env.agents()[0];

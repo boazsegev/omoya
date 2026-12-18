@@ -514,7 +514,7 @@ async function registryModels(preset, signal) {
  * Offline, registry, static and cached IDs form fallback candidates.
  * @this {Function} the registered provider class
  */
-async function models({ url = KIMI_URL, auth, settings = {}, signal } = {}) {
+async function models({ url = KIMI_URL, auth, settings = {}, signal, onError } = {}) {
   const baseUrl = String(url).replace(/\/$/, "");
   const preset = presetOf(this, baseUrl);
   const headers = { ...ONE_SHOT };
@@ -534,8 +534,9 @@ async function models({ url = KIMI_URL, auth, settings = {}, signal } = {}) {
         ...(Number.isFinite(model.max_output_tokens) ? { maxTokens: model.max_output_tokens } : {}),
       };
     }
-  } catch {
+  } catch (error) {
     live = null; // offline: registry + static + cached below
+    onError?.(error);
   }
   const registry = live === null ? await registryModels(preset, signal) : {};
   const staticModels = preset?.models ?? {};
@@ -655,6 +656,7 @@ async function reportSubscriptionUsage(connection, aiio) {
       const reset = value?.resetTime ?? value?.reset_time;
       const report = {
         ...(Number.isFinite(total) ? { total } : {}),
+        ...(total === 100 ? { unit: "percent" } : {}),
         ...(Number.isFinite(used) ? { used } : {}),
         ...(Number.isFinite(remaining) ? { remaining } : Number.isFinite(total) && Number.isFinite(used) ? { remaining: Math.max(0, total - used) } : {}),
         ...(!Number.isFinite(used) && Number.isFinite(total) && Number.isFinite(remaining) ? { used: Math.max(0, total - remaining) } : {}),

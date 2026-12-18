@@ -71,6 +71,8 @@ om --serve --port 9900
 
 The browser app runs the same agent engine as the terminal, with browser-specific controls. The server owns the agent, so closing a tab doesn't stop its work. One server can host several projects, each at its own URL.
 
+Ask the agent to run Bash commands and use the same project tools as in the terminal. Inspect commands and their output in expandable tool cards. The browser composer supports spellcheck and drag-and-drop attachments, and the chat renders Markdown with syntax-highlighted code.
+
 **Safe by default.** The server listens only on loopback, so nothing outside your machine can reach it. Websites in your browser can't control it either. Omoya blocks DNS-rebinding attacks, where a website tricks your browser into talking to a local server.
 
 **LAN access is opt-in.** Start with `--host 0.0.0.0` to use the app from other devices on your network. DNS-rebinding protection stays on, so this is just as safe on trusted networks. Never use `0.0.0.0` on public Wi-Fi or other public networks: it lets any device on the local network control the agent. For remote access, use an SSH tunnel (`ssh -L 9900:localhost:9900 <machine>`).
@@ -145,7 +147,7 @@ Inline results keep provenance and Unicode-character paging (`offset`, `limit`).
 
 Set relative `target` to save the complete response, ignoring inline paging and byte limits. Only HTML/XHTML converts to Markdown and normalizes the filename to `.md`; `raw: true` preserves original HTML bytes and the exact filename. All non-HTML responses—including JSON, scripts, PDF, and DOCX—save exact bytes at the requested filename. Artifacts have no provenance wrapper or JSON envelope. Saving returns `{status, headers, path, bytes}` (`status: null` for local files), validates paths before the request, and uses shared atomic-write guards. Saved responses use the package client rather than provider/MCP readers. Existing deadlines and cancellation apply.
 
-Each agent has a working folder, and it can only write inside it. The OS sandbox enforces this for every tool that changes files. Child agents get the same folder or a smaller one. `--safe` limits the agent to read-only tools at any time.
+Each agent has a working folder, and it can only write inside it. The OS sandbox enforces this for every tool that changes files. Workers created by a parent get the same folder or a smaller one. Moving an existing agent under a parent preserves its own folder and permissions. `--safe` limits the agent to read-only tools at any time.
 
 Two more safeguards protect your secrets. Programs the agent starts don't inherit variables with names like `KEY`, `TOKEN`, or `SECRET`. Session logs live in your user settings folder, outside the project, by default.
 

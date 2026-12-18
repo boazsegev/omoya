@@ -39,7 +39,7 @@ test("workspace publishes live group request permission and handles all three ch
     const agent = env.agents().find((entry) => !entry.parent);
     const latest = () => packets.findLast((packet) => packet.type === "settings");
     expect(latest().can.request).toBeNull();
-    expect(latest().requestLocked).toBe(false);
+    expect(latest().worker).toBe(false);
     for (const [value, expected] of [[true, true], [false, false], [null, undefined]]) {
       await workspace.message(ws, JSON.stringify({ type: "agent.can.request", value }));
       expect(agent.can.request).toBe(expected);
@@ -51,7 +51,7 @@ test("workspace publishes live group request permission and handles all three ch
     await workspace.open(childWs, { agentId: child.name });
     const childSettings = () => childPackets.findLast((packet) => packet.type === "settings");
     expect(childSettings().can.request).toBe(false);
-    expect(childSettings().requestLocked).toBe(true);
+    expect(childSettings().worker).toBe(true);
     await workspace.message(childWs, JSON.stringify({ type: "agent.can.request", value: true }));
     expect(child.can.request).toBe(false);
     expect(childSettings().can.request).toBe(false);
@@ -63,7 +63,7 @@ test("settings menu shows group request choices and locks child agents", async (
   const savedMatchMedia = Object.getOwnPropertyDescriptor(globalThis, "matchMedia");
   globalThis.matchMedia = () => ({ matches: false });
   const { state } = await import("../lib/app/web/public/app/state.js");
-  const { renderSettingsBody, mount } = await import("../lib/app/web/public/app/views/panels/panels.js");
+  const { renderSettingsBody, mount } = await import("../lib/app/web/public/app/views/panels/settings.js");
   const original = state.settings;
   const body = node("div");
   const events = [];
@@ -74,7 +74,7 @@ test("settings menu shows group request choices and locks child agents", async (
   };
   mount(null, { emit: (channel, packet) => events.push([channel, packet]) });
   try {
-    state.settings = { ...original, can: { ...original.can, request: null }, requestLocked: false };
+    state.settings = { ...original, can: { ...original.can, request: null }, worker: false };
     renderSettingsBody();
     const request = walk(body).find((entry) => entry.className === "settings-row" && text(entry).includes("Allow group request"));
     expect(request).toBeDefined();
@@ -84,7 +84,7 @@ test("settings menu shows group request choices and locks child agents", async (
     expect(buttons.map((button) => button["aria-checked"])).toEqual(["false", "false", "true"]);
     buttons[0].listeners.click(); buttons[1].listeners.click(); buttons[2].listeners.click();
     expect(events).toEqual([true, false, null].map((value) => ["server", { type: "agent.can.request", value }]));
-    state.settings = { ...state.settings, can: { ...state.settings.can, request: false }, requestLocked: true };
+    state.settings = { ...state.settings, can: { ...state.settings.can, request: false }, worker: true };
     renderSettingsBody();
     const locked = walk(body).find((entry) => entry.className === "settings-row" && text(entry).includes("Allow group request"));
     expect(walk(locked).filter((entry) => entry.tagName === "BUTTON").every((button) => button.disabled)).toBe(true);

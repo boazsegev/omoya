@@ -60,7 +60,7 @@ describe("worker actions", () => {
       await env.close();
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
-  test("scopes individual workers to existing env.folder subfolders, without changing their siblings", async () => {
+  test("scopes individual workers to existing subfolders, without changing their siblings", async () => {
     const root = mkdtempSync("ai-tmp/worker-scope-");
     try {
       mkdirSync(join(root, "area"));
@@ -108,17 +108,20 @@ describe("worker actions", () => {
       mkdirSync(join(root, "sibling"));
       const { env, manager, context } = await setup(true, root);
       manager.folder = "area";
-      await expect(worker_create({ workers: [{ name: "ok", subfolder: "area/nested" }, { name: "wide", subfolder: "sibling" }] }, context)).rejects.toThrow(/leader folder/);
+      symlinkSync(resolve(root, "sibling"), join(root, "area/escape"));
+      await expect(worker_create({ workers: [{ name: "ok", subfolder: "nested" }, { name: "wide", subfolder: "escape" }] }, context)).rejects.toThrow(/leader folder/);
+      await expect(worker_create({ workers: [{ name: "wide", subfolder: "sibling" }] }, context)).rejects.toThrow(/Agent.folder:/); // relative to the leader's folder, not the project
       expect(manager.children).toHaveLength(0);
-      await worker_create({ workers: [{ name: "nested", subfolder: "area/nested" }, { name: "inherited" }] }, context);
+      await worker_create({ workers: [{ name: "nested", subfolder: "nested" }, { name: "inherited" }] }, context);
       expect(manager.children).toHaveLength(2);
       expect(manager.children.find((worker) => worker.name === "inherited").folder).toBe(resolve(root, "area"));
       expect(manager.children.find((worker) => worker.name === "nested").folder).toBe(resolve(root, "area/nested"));
       expect(env.folder).toBe(resolve(root));
       const separate = mkdtempSync("ai-tmp/worker-disjoint-");
       manager.folder = resolve(separate);
-      await expect(worker_create({ workers: [{ name: "outside-project", subfolder: "area" }] }, context)).rejects.toThrow(/leader folder/);
-      await worker_create({ workers: [{ name: "in-disjoint-folder" }] }, context);
+      mkdirSync(join(separate, "src"));
+      await worker_create({ workers: [{ name: "in-disjoint-folder" }, { name: "in-disjoint-subfolder", subfolder: "src" }] }, context);
+      expect(manager.children.find((worker) => worker.name === "in-disjoint-subfolder").folder).toBe(resolve(separate, "src"));
       expect(manager.children.find((worker) => worker.name === "in-disjoint-folder").folder).toBe(resolve(separate));
       rmSync(separate, { recursive: true, force: true });
     } finally { rmSync(root, { recursive: true, force: true }); }
@@ -181,7 +184,7 @@ describe("worker actions", () => {
     await expect(worker_create({ prompt: "start", workers: [{ name: "ok" }, { name: "broken" }] }, context)).rejects.toThrow(/No workers created/);
     expect(manager.children).toHaveLength(0);
   });
-  test("permission is required for mutations; status remains read-only", async () => {
+  test("permission is required for creation; status remains read-only", async () => {
     const { manager, context } = await setup(false);
     expect(worker_status({}, context)).toContain("Models");
     await expect(worker_create({ prompt: "go", workers: [{ name: "a" }] }, context)).rejects.toThrow("delegation unavailable, please continue without workers");
@@ -198,6 +201,18 @@ describe("worker actions", () => {
     await worker_create({ prompt: "go", workers: [{ name: "a" }] }, { ...pending.context, question: { ask: async ([question]) => { asked = question; return [{ labels: ["Allow"] }]; } } });
     expect(asked.details).toContain("a: ep/m");
     expect(pending.manager.can.delegate).toBe(true);
+  });
+  for (const permission of [false, undefined]) test(`existing workers can be messaged and closed without asking when delegate is ${permission}`, async () => {
+    const { manager, context } = await setup();
+    await worker_create({ workers: [{ name: "a" }] }, context);
+    manager.can.delegate = permission;
+    let asked = 0;
+    const asking = { ...context, question: { ask: async () => { asked++; return []; } } };
+    expect((await worker_message({ to: ["a"], prompt: "continue" }, asking)).result).toBe("a: queued");
+    expect(manager.children[0].pending.at(-1).content[0].text).toBe("continue");
+    expect(await worker_close({ workers: ["a"] }, asking)).toBe("a: closed");
+    expect(asked).toBe(0);
+    expect(manager.can.delegate).toBe(permission);
   });
   test("messages target one, many or snapshot of all; reject ambiguity", async () => {
     const { manager, context } = await setup();

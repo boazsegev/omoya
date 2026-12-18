@@ -14,7 +14,9 @@ import { NAMES } from "../lib/namespace.js";
 // Jobs is headless: CLI remains an application-only dependency.
 const RANK = { sandbox: 0, context: 1, env: 2, io: 3, agent: 4, jobs: 5, app: 6 };
 const PUBLIC = Object.keys(RANK);
-const FOUNDATIONS = ["namespace", "tool-runtime", "util"];
+const FOUNDATIONS = ["namespace", "tool-runtime", "unprotected", "util"];
+/** What a foundation may import; anything unlisted imports nothing. */
+const FOUNDATION_IMPORTS = { namespace: ["../package.json"], unprotected: ["node:fs", "./namespace.js"] };
 /** The app façade owns lib/app/, whose areas get their own stricter
  *  recursive rules below: lib/app.js -> lib/app/{tui,web} -> lib/app/gtui/gtui.js
  *  (tui only) -> gtui privates, one direction only; lib/app/markdown/ and
@@ -55,9 +57,9 @@ describe("module layout: public façades own private folders", () => {
     expect(names).toEqual([...PUBLIC, ...FOUNDATIONS].sort());
   });
 
-  test("cross-cutting foundations are dependency-free leaves", () => {
+  test("cross-cutting foundations import no library layer", () => {
     for (const name of FOUNDATIONS) {
-      expect(specifiers(join("lib", `${name}.js`)), `lib/${name}.js imports`).toEqual(name === "namespace" ? ["../package.json"] : []);
+      expect(specifiers(join("lib", `${name}.js`)), `lib/${name}.js imports`).toEqual(FOUNDATION_IMPORTS[name] ?? []);
     }
     // the tool-runtime leaf is exactly what tools may import WITHOUT
     // the library: it must never grow a dependency a worker pays for

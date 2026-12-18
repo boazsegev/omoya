@@ -4,6 +4,8 @@ import { providerComplete } from "../lib/io/provider.js";
 import Anthropic from "../providers/anthropic.js";
 import OpenAI from "../providers/openai.js";
 import Kimi from "../providers/kimi.js";
+import { usageDetailLines } from "../lib/app/shared/format.js";
+import { formatQuotaText } from "../lib/app/tui/status-data.js";
 
 function connection(Provider, url) {
   const context = new Context({ messages: [] });
@@ -25,9 +27,12 @@ test("Kimi explicit counts beat ratios and wallet identities never enter plan de
   try {
     const { context, io, provider } = connection(Kimi, "https://api.kimi.com/coding/v1");
     await provider.reportPlanUsage(new Headers(), io);
-    expect(context.planUsage.quotas["5h"]).toMatchObject({ total: 100, used: 0, remaining: 100, windowSeconds: 18000 });
-    expect(context.planUsage.quotas["7d"]).toMatchObject({ total: 100, used: 8, remaining: 92, windowSeconds: 604800 });
+    expect(context.planUsage.quotas["5h"]).toMatchObject({ total: 100, used: 0, remaining: 100, unit: "percent", windowSeconds: 18000 });
+    expect(context.planUsage.quotas["7d"]).toMatchObject({ total: 100, used: 8, remaining: 92, unit: "percent", windowSeconds: 604800 });
     expect(context.planUsage.quotas.boosterMonthlySpend).toEqual({ total: 40, used: 1.25, remaining: 38.75, unit: "usd" });
+    expect(formatQuotaText("5h", context.planUsage.quotas["5h"]).split(" · ")[0]).toBe("5h 0%");
+    expect(formatQuotaText("7d", context.planUsage.quotas["7d"]).split(" · ")[0]).toBe("7d 8%");
+    expect(usageDetailLines({}, context.planUsage).join("\n")).toContain("7d: 8% used · 92% left");
     expect(JSON.stringify(context.planUsage)).not.toContain("private");
     expect(JSON.stringify(context.planUsage)).not.toContain("6000000000");
     expect(context.planUsage.details).toEqual({ provider_flag: false });
@@ -42,7 +47,9 @@ test("Kimi ratio-only quotas preserve precision and accept published window unit
     await provider.reportPlanUsage(new Headers(), io);
     expect(context.planUsage.quotas["5h"].used).toBeCloseTo(8.03);
     expect(context.planUsage.quotas["5h"].unit).toBe("percent");
-    expect(context.planUsage.quotas["1d"]).toMatchObject({ total: 200, used: 50, remaining: 150, windowSeconds: 86400 });
+    expect(context.planUsage.quotas["1d"]).toEqual({ total: 200, used: 50, remaining: 150, windowSeconds: 86400 });
+    expect(formatQuotaText("5h", context.planUsage.quotas["5h"]).split(" · ")[0]).toBe("5h 8.03%");
+    expect(formatQuotaText("1d", context.planUsage.quotas["1d"])).toBe("1d 50/200 (25.0%)");
   } finally { globalThis.fetch = original; }
 });
 

@@ -3,6 +3,7 @@
  * Problems are logged by the library in ai-jobs/errors/, not printed here. */
 import { NAMES } from "../../lib/namespace.js";
 import Jobs from "../../lib/jobs.js";
+import { errorsCatchAll } from "../../lib/unprotected.js";
 import { App } from "../../lib/app.js";
 const { CLI } = App;
 
@@ -74,6 +75,7 @@ async function main() {
   if (action === "run") await run(root, model);
   if (action === "status") await status(root);
 }
+errorsCatchAll();
 try { await main(); }
 catch (error) {
   problem(error instanceof UsageError ? `${error.message} (see --help)` : `${error.code ? `${error.code}: ` : ""}${error.message}`);
